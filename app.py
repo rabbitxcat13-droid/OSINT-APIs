@@ -86,9 +86,6 @@ def landing():
 def health_check():
     return "", 200
 
-# ============================================================
-# GENERATE API KEY ENDPOINT (Updated for Custom Keys)
-# ============================================================
 @app.route('/api/generate', methods=['POST'])
 def generate_key():
     data = request.json
@@ -100,7 +97,6 @@ def generate_key():
     days = int(data.get('days', 30))
     limit = int(data.get('limit', 1000))
     
-    # Custom Key Logic
     custom_key = data.get('custom_key', '').strip()
     if custom_key:
         new_key = custom_key
@@ -117,7 +113,9 @@ def generate_key():
         conn.commit()
         conn.close()
     except sqlite3.IntegrityError:
-        return jsonify({"success": False, "error": "This custom key already exists. Please choose a different one."}), 400
+        return jsonify({"success": False, "error": "This custom key already exists. Please try a different name."}), 400
+    except Exception as e:
+        return jsonify({"success": False, "error": f"Database error: {str(e)}"}), 500
     
     return jsonify({
         "success": True, 
@@ -128,9 +126,6 @@ def generate_key():
         "call_limit": limit
     })
 
-# ============================================================
-# Helpers
-# ============================================================
 def _brand_response(data: dict) -> dict:
     if not isinstance(data, dict): return data
     data["owner"] = YOUR_OWNER
@@ -169,9 +164,6 @@ def _fetch_with_fallback(target_url: str):
 
     raise Exception(" | ".join(error_log))
 
-# ============================================================
-# ENDPOINTS
-# ============================================================
 @app.route('/api/num2info', methods=['GET'])
 def proxy_num2info():
     api_key = request.args.get('key')
