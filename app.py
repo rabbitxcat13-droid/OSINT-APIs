@@ -6,12 +6,7 @@ import secrets
 from datetime import datetime, timedelta
 from flask import Flask, request, jsonify, render_template
 import httpx
-
-try:
-    from infinityfree import Bypasse
-    HAS_INFINITYFREE = True
-except ImportError:
-    HAS_INFINITYFREE = False
+import cloudscraper # <--- Naya Bypass Module
 
 app = Flask(__name__)
 
@@ -27,7 +22,6 @@ YOUR_POWERED_BY_URL = "https://t.me/zeshannn"
 # ============================================================
 TARGET_NUM2INFO = os.environ.get("TARGET_NUM2INFO")
 TARGET_TG2NUM   = os.environ.get("TARGET_TG2NUM")
-
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")
 
 # ============================================================
@@ -98,10 +92,7 @@ def generate_key():
     limit = int(data.get('limit', 1000))
     
     custom_key = data.get('custom_key', '').strip()
-    if custom_key:
-        new_key = custom_key
-    else:
-        new_key = "osint_" + secrets.token_hex(16)
+    new_key = custom_key if custom_key else "osint_" + secrets.token_hex(16)
     
     expires_at = (datetime.now() + timedelta(days=days)).isoformat()
     
@@ -114,17 +105,8 @@ def generate_key():
         conn.close()
     except sqlite3.IntegrityError:
         return jsonify({"success": False, "error": "This custom key already exists. Please try a different name."}), 400
-    except Exception as e:
-        return jsonify({"success": False, "error": f"Database error: {str(e)}"}), 500
     
-    return jsonify({
-        "success": True, 
-        "api_key": new_key,
-        "label": label,
-        "api_type": api_type,
-        "expires_in": f"{days} days",
-        "call_limit": limit
-    })
+    return jsonify({"success": True, "api_key": new_key, "label": label, "api_type": api_type})
 
 def _brand_response(data: dict) -> dict:
     if not isinstance(data, dict): return data
@@ -139,34 +121,37 @@ def _brand_response(data: dict) -> dict:
 
 def _fetch_with_fallback(target_url: str):
     error_log = []
-    # Define strict timeout for all external requests (e.g., 15 seconds)
-    http_timeout = httpx.Timeout(15.0, connect=5.0)
-
-    if HAS_INFINITYFREE:
-        try:
-            response = Bypasse.get(target_url)
-            if response.status_code == 200 and "<html" not in response.text.lower():
+    
+    # Strategy 1: Cloudscraper (Bypasses InfinityFree / Cloudflare)
+    try:
+        scraper = cloudscraper.create_scraper(browser={'browser': 'chrome', 'platform': 'windows', 'mobile': False})
+        response = scraper.get(target_url, timeout=15) # 15 sec timeout
+        if response.status_code == 200:
+            try:
                 return response.json()
-            else:
-                error_log.append(f"InfinityFree Bypass returned non-JSON (Status: {response.status_code})")
-        except Exception as e:
-            error_log.append(f"InfinityFree Bypass Error: {str(e)}")
-    else:
-        error_log.append("infinityfree module not installed.")
+            except ValueError:
+                error_log.append("Cloudscraper got 200 but not JSON (maybe HTML block).")
+        else:
+            error_log.append(f"Cloudscraper failed with status {response.status_code}")
+    except Exception as e:
+        error_log.append(f"Cloudscraper Error: {str(e)}")
 
+    # Strategy 2: Jina.ai Reader (Backup)
     try:
         jina_url = f"https://r.jina.ai/{target_url}"
-        response = httpx.get(jina_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=http_timeout)
+        response = httpx.get(jina_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
         if response.status_code == 200:
             match = re.search(r'\{.*\}', response.text, re.DOTALL)
-            if match: return json.loads(match.group(0))
-            else: error_log.append("Jina returned 200 but no JSON found.")
-        else: error_log.append(f"Jina failed with status {response.status_code}")
-    except httpx.TimeoutException:
-        error_log.append("Jina Request Timed Out (took longer than 15s).")
+            if match: 
+                return json.loads(match.group(0))
+            else: 
+                error_log.append("Jina returned no JSON.")
+        else: 
+            error_log.append(f"Jina failed with status {response.status_code}")
     except Exception as e:
         error_log.append(f"Jina Error: {str(e)}")
 
+    # Agar dono fail ho jayein
     raise Exception(" | ".join(error_log))
 
 @app.route('/api/num2info', methods=['GET'])
@@ -186,7 +171,7 @@ def proxy_num2info():
         parsed = _fetch_with_fallback(target_url)
         return jsonify(_brand_response(parsed))
     except Exception as e:
-        return jsonify({"success": False, "error": "Upstream API unreachable or timed out.", "debug": str(e)}), 503
+        return jsonify({"success": False, "error": "Target API is down or blocking requests.", "debug": str(e)}), 504
 
 @app.route('/api/tg2num', methods=['GET'])
 def proxy_tg2num():
@@ -205,7 +190,7 @@ def proxy_tg2num():
         parsed = _fetch_with_fallback(target_url)
         return jsonify(_brand_response(parsed))
     except Exception as e:
-        return jsonify({"success": False, "error": "Upstream API unreachable or timed out.", "debug": str(e)}), 503
+        return jsonify({"success": False, "error": "Target API is down or blocking requests.", "debug": str(e)}), 504
 
 if __name__ == '__main__':
     port = int(os.environ.get("PORT", 10000))
