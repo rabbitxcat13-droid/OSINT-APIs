@@ -4,10 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>OSINT Proxy API | {{ owner }}</title>
-    <meta name="description" content="Ultimate OSINT Proxy API. Bypassing WAFs seamlessly to fetch Telegram and Mobile number data.">
     
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 
@@ -17,14 +14,8 @@
             darkMode: 'class',
             theme: {
                 extend: {
-                    fontFamily: {
-                        sans: ['Outfit', 'sans-serif'],
-                        mono: ['"JetBrains Mono"', 'monospace'],
-                    },
-                    colors: {
-                        brand: { 400: '#818cf8', 500: '#6366f1', 600: '#4f46e5' },
-                        accent: { 400: '#c084fc', 500: '#a855f7' }
-                    }
+                    fontFamily: { sans: ['Outfit', 'sans-serif'], mono: ['"JetBrains Mono"', 'monospace'] },
+                    colors: { brand: { 400: '#818cf8', 500: '#6366f1', 600: '#4f46e5' }, accent: { 400: '#c084fc', 500: '#a855f7' } }
                 }
             }
         }
@@ -62,7 +53,6 @@
             <div class="flex items-center gap-6 text-sm font-medium">
                 <a href="#generator" class="hover:text-brand-400 transition-colors hidden md:block">Generate Key</a>
                 <a href="#tester" class="hover:text-brand-400 transition-colors hidden md:block">Tester</a>
-                <a href="#docs" class="hover:text-brand-400 transition-colors hidden md:block">Docs</a>
                 <a href="{{ powered_by_url }}" target="_blank" class="flex items-center gap-2 bg-white/5 hover:bg-white/10 px-4 py-2 rounded-full border border-white/10 transition-all text-white">
                     <i class="fa-brands fa-telegram text-blue-400"></i> Store
                 </a>
@@ -105,7 +95,7 @@
         <div class="max-w-3xl mx-auto">
             <div class="text-center mb-10">
                 <h2 class="text-3xl font-bold text-white mb-4">Generate API Key</h2>
-                <p class="text-gray-400">Create a new key and choose which API you want to access.</p>
+                <p class="text-gray-400">Create a custom or random key and choose your API.</p>
             </div>
 
             <div class="glass-card rounded-2xl p-6 shadow-2xl">
@@ -113,6 +103,10 @@
                     <div>
                         <label class="block text-xs font-medium text-gray-400 mb-2">Key Label / Name</label>
                         <input type="text" id="genLabel" placeholder="e.g. My Testing Key" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-400 mb-2">Custom Key (Optional)</label>
+                        <input type="text" id="genCustomKey" placeholder="e.g. Gay- or MiaKhalifa" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500">
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-gray-400 mb-2">Select API</label>
@@ -123,10 +117,10 @@
                         </select>
                     </div>
                     <div>
-                        <label class="block text-xs font-medium text-gray-400 mb-2">Validity (1-365 Days)</label>
+                        <label class="block text-xs font-medium text-gray-400 mb-2">Validity (Days)</label>
                         <input type="number" id="genDays" value="30" min="1" max="365" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500">
                     </div>
-                    <div>
+                    <div class="md:col-span-2">
                         <label class="block text-xs font-medium text-gray-400 mb-2">Call Limits</label>
                         <input type="number" id="genLimit" value="1000" min="1" max="999999" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500">
                     </div>
@@ -143,12 +137,9 @@
 
                 <!-- Result Box -->
                 <div id="keyResultBox" class="hidden mt-6 bg-[#0a0a0c] border border-green-500/30 rounded-lg p-4">
-                    <p class="text-sm text-green-400 font-bold mb-2"><i class="fa-solid fa-check-circle"></i> Key Generated Successfully!</p>
-                    <div class="flex justify-between items-center bg-black p-3 rounded border border-white/10">
-                        <code id="generatedKeyText" class="text-green-400 text-sm truncate pr-2"></code>
-                        <button onclick="copyToClipboard(document.getElementById('generatedKeyText').innerText, this)" class="text-gray-400 hover:text-white transition-colors">
-                            <i class="fa-regular fa-copy"></i>
-                        </button>
+                    <p class="text-sm text-green-400 font-bold mb-3"><i class="fa-solid fa-check-circle"></i> API Generated Successfully!</p>
+                    <div id="generatedUrlsContainer" class="space-y-3">
+                        <!-- URLs will be injected here -->
                     </div>
                 </div>
             </div>
@@ -159,6 +150,192 @@
     <section id="tester" class="py-24 px-6 relative z-10">
         <div class="max-w-4xl mx-auto">
             <div class="text-center mb-10">
+                <h2 class="text-3xl font-bold text-white mb-4">Live API Tester</h2>
+                <p class="text-gray-400">Paste your API key and test the endpoints.</p>
+            </div>
+
+            <div class="glass-card rounded-2xl p-1 overflow-hidden shadow-2xl">
+                <div class="bg-[#121214] p-6 border-b border-white/5 flex flex-col md:flex-row gap-4 items-end">
+                    <div class="flex-1 w-full">
+                        <label class="block text-xs font-medium text-gray-400 mb-2 uppercase tracking-wider">API Key</label>
+                        <input type="text" id="testApiKey" placeholder="Your API Key" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500 font-mono text-sm">
+                    </div>
+                    <div class="flex-1 w-full">
+                        <label class="block text-xs font-medium text-gray-400 mb-2 uppercase tracking-wider">Endpoint</label>
+                        <select id="endpointSelect" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500 transition-colors appearance-none">
+                            <option value="num2info">Num2Info (Mobile Number)</option>
+                            <option value="tg2num">TG2Num (Telegram Query)</option>
+                        </select>
+                    </div>
+                    <div class="flex-1 w-full">
+                        <label class="block text-xs font-medium text-gray-400 mb-2 uppercase tracking-wider">Parameter</label>
+                        <input type="text" id="queryInput" placeholder="123456789" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500 transition-colors font-mono">
+                    </div>
+                    <button onclick="runTest()" id="testBtn" class="w-full md:w-auto px-8 py-3 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-semibold transition-all flex items-center justify-center gap-2 h-[50px]">
+                        <i class="fa-solid fa-play" id="testBtnIcon"></i> <span id="testBtnText">Send</span>
+                    </button>
+                </div>
+
+                <div class="bg-[#0a0a0c] p-6 relative">
+                    <div class="flex items-center gap-2 mb-4">
+                        <div class="w-3 h-3 rounded-full bg-red-500/80"></div>
+                        <div class="w-3 h-3 rounded-full bg-yellow-500/80"></div>
+                        <div class="w-3 h-3 rounded-full bg-green-500/80"></div>
+                        <span class="ml-2 text-xs font-mono text-gray-500">Response Output</span>
+                    </div>
+                    <pre class="terminal-scroll overflow-auto max-h-[400px] text-sm font-mono text-green-400"><code id="terminalOutput">// Waiting for request...</code></pre>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <footer class="border-t border-white/10 py-10 relative z-10 bg-[#050505]/80 backdrop-blur-md">
+        <div class="max-w-7xl mx-auto px-6 flex flex-col md:flex-row justify-between items-center gap-6">
+            <div class="flex items-center gap-4">
+                <span class="text-sm text-gray-400">© 2026 <strong class="text-white">{{ owner }}</strong>. All rights reserved.</span>
+            </div>
+            <div class="flex items-center gap-6 text-sm text-gray-400">
+                <span>Powered by <strong class="text-white">{{ powered_by }}</strong></span>
+                <span class="px-2 py-1 bg-white/5 rounded border border-white/10 text-xs font-mono text-brand-400">v69</span>
+            </div>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/typed.js@2.0.12"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tsparticles@2.12.0/tsparticles.bundle.min.js"></script>
+
+    <script>
+        if (typeof Typed !== 'undefined') {
+            new Typed('#typed-text', {
+                strings: ['Bypassing WAFs seamlessly.', 'High-Speed OSINT Proxy.', 'Clean & Reliable JSON.', 'Secured by InfinityFree & Jina.'],
+                typeSpeed: 40, backSpeed: 20, backDelay: 2000, loop: true
+            });
+        }
+
+        if (typeof tsParticles !== 'undefined') {
+            tsParticles.load("tsparticles", {
+                fpsLimit: 60,
+                interactivity: { events: { onHover: { enable: true, mode: "grab" }, resize: true }, modes: { grab: { distance: 150, links: { opacity: 0.4 } } } },
+                particles: {
+                    color: { value: ["#6366f1", "#a855f7"] },
+                    links: { color: "#6366f1", distance: 150, enable: true, opacity: 0.15, width: 1 },
+                    move: { direction: "none", enable: true, outModes: { default: "bounce" }, random: false, speed: 1.2, straight: false },
+                    number: { density: { enable: true, area: 800 }, value: 80 },
+                    opacity: { value: 0.5 }, shape: { type: "circle" }, size: { value: { min: 1, max: 3 } }
+                },
+                detectRetina: true
+            });
+        }
+
+        // Copy functionality
+        function copyToClipboard(text, btnElement) {
+            navigator.clipboard.writeText(text).then(() => {
+                const icon = btnElement.querySelector('i');
+                const originalClass = icon.className;
+                icon.className = 'fa-solid fa-check text-green-500';
+                setTimeout(() => { icon.className = originalClass; }, 2000);
+            });
+        }
+
+        // Key Generation Logic
+        async function generateKey() {
+            const label = document.getElementById('genLabel').value || 'My Key';
+            const custom_key = document.getElementById('genCustomKey').value.trim();
+            const api_type = document.getElementById('genApiType').value;
+            const days = document.getElementById('genDays').value;
+            const limit = document.getElementById('genLimit').value;
+            const admin_password = document.getElementById('genPassword').value;
+            
+            const btn = document.getElementById('genBtn');
+            const outputBox = document.getElementById('keyResultBox');
+            const container = document.getElementById('generatedUrlsContainer');
+
+            if (!admin_password) {
+                alert("Please enter Admin Password!");
+                return;
+            }
+
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Generating...';
+            btn.disabled = true;
+
+            try {
+                const res = await fetch('/api/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ label, custom_key, api_type, days, limit, admin_password })
+                });
+                const data = await res.json();
+                
+                if (data.success) {
+                    outputBox.classList.remove('hidden');
+                    container.innerHTML = ''; // Clear old results
+                    
+                    const host = window.location.origin; // Gets your render URL automatically
+                    const key = data.api_key;
+
+                    // Auto fill tester
+                    document.getElementById('testApiKey').value = key;
+
+                    // Function to create a URL box
+                    const createUrlBox = (title, url) => {
+                        return `
+                            <div>
+                                <p class="text-xs text-gray-400 mb-1">${title}</p>
+                                <div class="flex justify-between items-center bg-black p-3 rounded border border-white/10">
+                                    <code class="text-green-400 text-xs truncate pr-2">${url}</code>
+                                    <button onclick="copyToClipboard('${url}', this)" class="text-gray-400 hover:text-white transition-colors">
+                                        <i class="fa-regular fa-copy"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        `;
+                    };
+
+                    // Generate full URLs based on selected API type
+                    if (api_type === 'num2info' || api_type === 'both') {
+                        const numUrl = `${host}/api/num2info?key=${key}&num=123456789`;
+                        container.innerHTML += createUrlBox('Num2Info Endpoint', numUrl);
+                    }
+                    
+                    if (api_type === 'tg2num' || api_type === 'both') {
+                        const tgUrl = `${host}/api/tg2num?key=${key}&query=1234567890`;
+                        container.innerHTML += createUrlBox('TG2Num Endpoint', tgUrl);
+                    }
+
+                } else {
+                    alert("Error: " + data.error);
+                }
+            } catch (e) {
+                alert("Network Error or Server Down!");
+            } finally {
+                btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Generate Key';
+                btn.disabled = false;
+            }
+        }
+
+        // Tester Logic
+        async function runTest() {
+            const key = document.getElementById('testApiKey').value.trim();
+            const endpoint = document.getElementById('endpointSelect').value;
+            const inputVal = document.getElementById('queryInput').value.trim();
+            const output = document.getElementById('terminalOutput');
+            const btn = document.getElementById('testBtn');
+            const btnIcon = document.getElementById('testBtnIcon');
+            const btnText = document.getElementById('testBtnText');
+
+            if (!key || !inputVal) {
+                output.innerHTML = '<span class="text-red-400">// Error: API Key and Parameter are required.</span>';
+                return;
+            }
+
+            btn.disabled = true;
+            btn.classList.add('opacity-75', 'cursor-not-allowed');
+            btnIcon.className = 'fa-solid fa-spinner fa-spin';
+            btnText.innerText = 'Testing...';
+            output.innerHTML = '<span class="text-gray-500">// Fetching...</span>';
+
+            const paramName = endpoint === 'num2info' ? 'num' : 'query';
+            const url = `/api/${endpoint}?key=${encodeURIComponent(key)}&${par-10">
                 <h2 class="text-3xl font-bold text-white mb-4">Live API Tester</h2>
                 <p class="text-gray-400">Paste your API key and test the endpoints.</p>
             </div>
