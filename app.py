@@ -139,6 +139,9 @@ def _brand_response(data: dict) -> dict:
 
 def _fetch_with_fallback(target_url: str):
     error_log = []
+    # Define strict timeout for all external requests (e.g., 15 seconds)
+    http_timeout = httpx.Timeout(15.0, connect=5.0)
+
     if HAS_INFINITYFREE:
         try:
             response = Bypasse.get(target_url)
@@ -153,12 +156,14 @@ def _fetch_with_fallback(target_url: str):
 
     try:
         jina_url = f"https://r.jina.ai/{target_url}"
-        response = httpx.get(jina_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=25)
+        response = httpx.get(jina_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=http_timeout)
         if response.status_code == 200:
             match = re.search(r'\{.*\}', response.text, re.DOTALL)
             if match: return json.loads(match.group(0))
             else: error_log.append("Jina returned 200 but no JSON found.")
         else: error_log.append(f"Jina failed with status {response.status_code}")
+    except httpx.TimeoutException:
+        error_log.append("Jina Request Timed Out (took longer than 15s).")
     except Exception as e:
         error_log.append(f"Jina Error: {str(e)}")
 
@@ -181,7 +186,7 @@ def proxy_num2info():
         parsed = _fetch_with_fallback(target_url)
         return jsonify(_brand_response(parsed))
     except Exception as e:
-        return jsonify({"success": False, "error": "Upstream API unreachable.", "debug": str(e)}), 503
+        return jsonify({"success": False, "error": "Upstream API unreachable or timed out.", "debug": str(e)}), 503
 
 @app.route('/api/tg2num', methods=['GET'])
 def proxy_tg2num():
@@ -200,7 +205,7 @@ def proxy_tg2num():
         parsed = _fetch_with_fallback(target_url)
         return jsonify(_brand_response(parsed))
     except Exception as e:
-        return jsonify({"success": False, "error": "Upstream API unreachable.", "debug": str(e)}), 503
+        return jsonify({"success": False, "error": "Upstream API unreachable or timed out.", "debug": str(e)}), 503
 
 if __name__ == '__main__':
     port = int(os.environ.get("PORT", 10000))
