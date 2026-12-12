@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: tg-user-osint-tuku
+    env: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app
+    envVars:
+      - key: TARGET_NUM2INFO
+        sync: false
+      - key: TARGET_TG2NUM
+        sync: false
