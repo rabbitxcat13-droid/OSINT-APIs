@@ -7,7 +7,6 @@ from datetime import datetime, timedelta
 from flask import Flask, request, jsonify, render_template
 import httpx
 
-# Try importing the dedicated InfinityFree bypass module
 try:
     from infinityfree import Bypasse
     HAS_INFINITYFREE = True
@@ -29,7 +28,6 @@ YOUR_POWERED_BY_URL = "https://t.me/zeshannn"
 TARGET_NUM2INFO = os.environ.get("TARGET_NUM2INFO")
 TARGET_TG2NUM   = os.environ.get("TARGET_TG2NUM")
 
-# Secret password to generate keys (Default: admin123)
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")
 
 # ============================================================
@@ -72,7 +70,6 @@ def is_key_valid(key, requested_api):
         conn.close()
         return False, f"This key is not valid for {requested_api}"
 
-    # Update usage count
     c.execute("UPDATE keys SET calls_used = calls_used + 1 WHERE key=?", (key,))
     conn.commit()
     conn.close()
@@ -83,19 +80,14 @@ def is_key_valid(key, requested_api):
 # ============================================================
 @app.route('/', methods=['GET'])
 def landing():
-    return render_template(
-        'index.html', 
-        owner=YOUR_OWNER, 
-        powered_by=YOUR_POWERED_BY, 
-        powered_by_url=YOUR_POWERED_BY_URL
-    )
+    return render_template('index.html', owner=YOUR_OWNER, powered_by=YOUR_POWERED_BY, powered_by_url=YOUR_POWERED_BY_URL)
 
 @app.route('/health', methods=['GET', 'HEAD'])
 def health_check():
     return "", 200
 
 # ============================================================
-# GENERATE API KEY ENDPOINT
+# GENERATE API KEY ENDPOINT (Updated for Custom Keys)
 # ============================================================
 @app.route('/api/generate', methods=['POST'])
 def generate_key():
@@ -104,19 +96,28 @@ def generate_key():
         return jsonify({"success": False, "error": "Unauthorized: Wrong Admin Password"}), 401
         
     label = data.get('label', 'My Key')
-    api_type = data.get('api_type', 'both') # num2info, tg2num, or both
+    api_type = data.get('api_type', 'both')
     days = int(data.get('days', 30))
     limit = int(data.get('limit', 1000))
     
-    new_key = "osint_" + secrets.token_hex(16)
+    # Custom Key Logic
+    custom_key = data.get('custom_key', '').strip()
+    if custom_key:
+        new_key = custom_key
+    else:
+        new_key = "osint_" + secrets.token_hex(16)
+    
     expires_at = (datetime.now() + timedelta(days=days)).isoformat()
     
-    conn = sqlite3.connect('api_keys.db')
-    c = conn.cursor()
-    c.execute("INSERT INTO keys (key, label, api_type, expires_at, call_limit, calls_used) VALUES (?, ?, ?, ?, ?, 0)",
-              (new_key, label, api_type, expires_at, limit))
-    conn.commit()
-    conn.close()
+    try:
+        conn = sqlite3.connect('api_keys.db')
+        c = conn.cursor()
+        c.execute("INSERT INTO keys (key, label, api_type, expires_at, call_limit, calls_used) VALUES (?, ?, ?, ?, ?, 0)",
+                  (new_key, label, api_type, expires_at, limit))
+        conn.commit()
+        conn.close()
+    except sqlite3.IntegrityError:
+        return jsonify({"success": False, "error": "This custom key already exists. Please choose a different one."}), 400
     
     return jsonify({
         "success": True, 
@@ -131,11 +132,10 @@ def generate_key():
 # Helpers
 # ============================================================
 def _brand_response(data: dict) -> dict:
-    if not isinstance(data, dict):
-        return data
-    data["owner"]             = YOUR_OWNER
-    data["powered_by"]        = YOUR_POWERED_BY
-    data["powered_by_store"]  = YOUR_POWERED_BY_URL
+    if not isinstance(data, dict): return data
+    data["owner"] = YOUR_OWNER
+    data["powered_by"] = YOUR_POWERED_BY
+    data["powered_by_store"] = YOUR_POWERED_BY_URL
     for junk_key in ("key_info", "key", "Key", "api_key", "expires", "limit", "remaining", "used", "credits"):
         data.pop(junk_key, None)
     data.setdefault("success", True)
@@ -161,72 +161,54 @@ def _fetch_with_fallback(target_url: str):
         response = httpx.get(jina_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=25)
         if response.status_code == 200:
             match = re.search(r'\{.*\}', response.text, re.DOTALL)
-            if match:
-                return json.loads(match.group(0))
-            else:
-                error_log.append("Jina returned 200 but no JSON found.")
-        else:
-            error_log.append(f"Jina failed with status {response.status_code}")
+            if match: return json.loads(match.group(0))
+            else: error_log.append("Jina returned 200 but no JSON found.")
+        else: error_log.append(f"Jina failed with status {response.status_code}")
     except Exception as e:
         error_log.append(f"Jina Error: {str(e)}")
 
     raise Exception(" | ".join(error_log))
 
 # ============================================================
-# ENDPOINT 1: Num2Info
+# ENDPOINTS
 # ============================================================
 @app.route('/api/num2info', methods=['GET'])
 def proxy_num2info():
     api_key = request.args.get('key')
-    if not api_key:
-        return jsonify({"success": False, "error": "Missing API Key"}), 401
+    if not api_key: return jsonify({"success": False, "error": "Missing API Key"}), 401
         
     is_valid, msg = is_key_valid(api_key, "num2info")
-    if not is_valid:
-        return jsonify({"success": False, "error": msg}), 403
+    if not is_valid: return jsonify({"success": False, "error": msg}), 403
 
     num = request.args.get('num')
-    if not num:
-        return jsonify({"success": False, "error": "Missing 'num' parameter"}), 400
-
-    if not TARGET_NUM2INFO:
-        return jsonify({"success": False, "error": "Server config error: TARGET_NUM2INFO is missing."}), 500
+    if not num: return jsonify({"success": False, "error": "Missing 'num' parameter"}), 400
+    if not TARGET_NUM2INFO: return jsonify({"success": False, "error": "Server config error."}), 500
 
     target_url = f"{TARGET_NUM2INFO}{num}"
-
     try:
         parsed = _fetch_with_fallback(target_url)
         return jsonify(_brand_response(parsed))
     except Exception as e:
-        return jsonify({"success": False, "error": "Upstream API temporarily unreachable.", "debug": str(e)}), 503
+        return jsonify({"success": False, "error": "Upstream API unreachable.", "debug": str(e)}), 503
 
-# ============================================================
-# ENDPOINT 2: TG2Num
-# ============================================================
 @app.route('/api/tg2num', methods=['GET'])
 def proxy_tg2num():
     api_key = request.args.get('key')
-    if not api_key:
-        return jsonify({"success": False, "error": "Missing API Key"}), 401
+    if not api_key: return jsonify({"success": False, "error": "Missing API Key"}), 401
         
     is_valid, msg = is_key_valid(api_key, "tg2num")
-    if not is_valid:
-        return jsonify({"success": False, "error": msg}), 403
+    if not is_valid: return jsonify({"success": False, "error": msg}), 403
 
     query = request.args.get('query')
-    if not query:
-        return jsonify({"success": False, "error": "Missing 'query' parameter"}), 400
-
-    if not TARGET_TG2NUM:
-        return jsonify({"success": False, "error": "Server config error: TARGET_TG2NUM is missing."}), 500
+    if not query: return jsonify({"success": False, "error": "Missing 'query' parameter"}), 400
+    if not TARGET_TG2NUM: return jsonify({"success": False, "error": "Server config error."}), 500
 
     target_url = f"{TARGET_TG2NUM}{query}"
-
     try:
         parsed = _fetch_with_fallback(target_url)
         return jsonify(_brand_response(parsed))
     except Exception as e:
-        return jsonify({"success": False, "error": "Upstream API temporarily unreachable.", "debug": str(e)}), 503
+        return jsonify({"success": False, "error": "Upstream API unreachable.", "debug": str(e)}), 503
 
 if __name__ == '__main__':
     port = int(os.environ.get("PORT", 10000))
