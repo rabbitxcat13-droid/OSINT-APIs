@@ -23,15 +23,8 @@
                         mono: ['"JetBrains Mono"', 'monospace'],
                     },
                     colors: {
-                        brand: {
-                            400: '#818cf8',
-                            500: '#6366f1',
-                            600: '#4f46e5',
-                        },
-                        accent: {
-                            400: '#c084fc',
-                            500: '#a855f7',
-                        }
+                        brand: { 400: '#818cf8', 500: '#6366f1', 600: '#4f46e5' },
+                        accent: { 400: '#c084fc', 500: '#a855f7' }
                     }
                 }
             }
@@ -47,23 +40,12 @@
             mask-image: radial-gradient(circle at center, black 40%, transparent 100%);
             -webkit-mask-image: radial-gradient(circle at center, black 40%, transparent 100%);
         }
-        #tsparticles {
-            position: fixed;
-            top: 0; left: 0; width: 100%; height: 100%;
-            z-index: -1;
-            pointer-events: none;
-        }
+        #tsparticles { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
         .glow-text { text-shadow: 0 0 30px rgba(99, 102, 241, 0.5); }
-        .glass-card {
-            background: rgba(15, 15, 20, 0.6);
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-        }
+        .glass-card { background: rgba(15, 15, 20, 0.6); backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, 0.08); }
         .terminal-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
         .terminal-scroll::-webkit-scrollbar-track { background: #000; }
         .terminal-scroll::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
-        .terminal-scroll::-webkit-scrollbar-thumb:hover { background: #555; }
         .typed-cursor { color: #818cf8; font-weight: bold; }
     </style>
 </head>
@@ -79,7 +61,9 @@
                 <span>OSINT<span class="text-brand-400">Proxy</span></span>
             </div>
             <div class="flex items-center gap-6 text-sm font-medium">
-                <a href="#docs" class="hover:text-brand-400 transition-colors hidden md:block">Documentation</a>
+                <a href="#generator" class="hover:text-brand-400 transition-colors hidden md:block">Generate Key</a>
+                <a href="#tester" class="hover:text-brand-400 transition-colors hidden md:block">Tester</a>
+                <a href="#docs" class="hover:text-brand-400 transition-colors hidden md:block">Docs</a>
                 <a href="{{ powered_by_url }}" target="_blank" class="flex items-center gap-2 bg-white/5 hover:bg-white/10 px-4 py-2 rounded-full border border-white/10 transition-all text-white">
                     <i class="fa-brands fa-telegram text-blue-400"></i> Store
                 </a>
@@ -107,27 +91,87 @@
             </div>
 
             <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
-                <a href="#tester" class="w-full sm:w-auto px-8 py-3.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-semibold transition-all shadow-[0_0_20px_rgba(99,102,241,0.4)] hover:shadow-[0_0_30px_rgba(99,102,241,0.6)] flex items-center justify-center gap-2">
-                    <i class="fa-solid fa-terminal"></i> Test API Live
+                <a href="#generator" class="w-full sm:w-auto px-8 py-3.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-semibold transition-all shadow-[0_0_20px_rgba(99,102,241,0.4)] hover:shadow-[0_0_30px_rgba(99,102,241,0.6)] flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-key"></i> Generate API Key
                 </a>
-                <a href="#docs" class="w-full sm:w-auto px-8 py-3.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-white font-semibold transition-all flex items-center justify-center gap-2">
-                    <i class="fa-solid fa-book"></i> View Docs
+                <a href="#tester" class="w-full sm:w-auto px-8 py-3.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-white font-semibold transition-all flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-terminal"></i> Test API
                 </a>
             </div>
         </div>
     </header>
 
+    <!-- KEY GENERATOR SECTION -->
+    <section id="generator" class="py-24 px-6 relative z-10">
+        <div class="max-w-3xl mx-auto" data-aos="fade-up">
+            <div class="text-center mb-10">
+                <h2 class="text-3xl font-bold text-white mb-4">Generate API Key</h2>
+                <p class="text-gray-400">Create a new key and choose which API you want to access.</p>
+            </div>
+
+            <div class="glass-card rounded-2xl p-6 shadow-2xl">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                    <div>
+                        <label class="block text-xs font-medium text-gray-400 mb-2">Key Label / Name</label>
+                        <input type="text" id="genLabel" placeholder="e.g. My Testing Key" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-400 mb-2">Select API</label>
+                        <select id="genApiType" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500 appearance-none">
+                            <option value="both">Both APIs (Num2Info & TG2Num)</option>
+                            <option value="num2info">Only Num2Info</option>
+                            <option value="tg2num">Only TG2Num</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-400 mb-2">Validity (1-365 Days)</label>
+                        <input type="number" id="genDays" value="30" min="1" max="365" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-400 mb-2">Call Limits</label>
+                        <input type="number" id="genLimit" value="1000" min="1" max="999999" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500">
+                    </div>
+                </div>
+                
+                <div class="mb-6">
+                    <label class="block text-xs font-medium text-gray-400 mb-2">Admin Password</label>
+                    <input type="password" id="genPassword" placeholder="Enter admin password to generate" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500">
+                </div>
+
+                <button onclick="generateKey()" id="genBtn" class="w-full bg-brand-600 hover:bg-brand-500 text-white font-bold py-3 rounded-lg transition-all flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> Generate Key
+                </button>
+
+                <!-- Result Box -->
+                <div id="keyResultBox" class="hidden mt-6 bg-[#0a0a0c] border border-green-500/30 rounded-lg p-4">
+                    <p class="text-sm text-green-400 font-bold mb-2"><i class="fa-solid fa-check-circle"></i> Key Generated Successfully!</p>
+                    <div class="flex justify-between items-center bg-black p-3 rounded border border-white/10">
+                        <code id="generatedKeyText" class="text-green-400 text-sm truncate pr-2"></code>
+                        <button onclick="copyToClipboard(document.getElementById('generatedKeyText').innerText, this)" class="text-gray-400 hover:text-white transition-colors">
+                            <i class="fa-regular fa-copy"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- TESTER SECTION -->
     <section id="tester" class="py-24 px-6 relative z-10">
         <div class="max-w-4xl mx-auto" data-aos="fade-up">
             <div class="text-center mb-10">
                 <h2 class="text-3xl font-bold text-white mb-4">Live API Tester</h2>
-                <p class="text-gray-400">Test the endpoints directly from your browser.</p>
+                <p class="text-gray-400">Paste your API key and test the endpoints.</p>
             </div>
 
             <div class="glass-card rounded-2xl p-1 overflow-hidden shadow-2xl">
                 <div class="bg-[#121214] p-6 border-b border-white/5 flex flex-col md:flex-row gap-4 items-end">
                     <div class="flex-1 w-full">
-                        <label class="block text-xs font-medium text-gray-400 mb-2 uppercase tracking-wider">Select Endpoint</label>
+                        <label class="block text-xs font-medium text-gray-400 mb-2 uppercase tracking-wider">API Key</label>
+                        <input type="text" id="testApiKey" placeholder="osint_xxxxx" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500 font-mono text-sm">
+                    </div>
+                    <div class="flex-1 w-full">
+                        <label class="block text-xs font-medium text-gray-400 mb-2 uppercase tracking-wider">Endpoint</label>
                         <select id="endpointSelect" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500 transition-colors appearance-none">
                             <option value="num2info">Num2Info (Mobile Number)</option>
                             <option value="tg2num">TG2Num (Telegram Query)</option>
@@ -135,7 +179,7 @@
                     </div>
                     <div class="flex-1 w-full">
                         <label class="block text-xs font-medium text-gray-400 mb-2 uppercase tracking-wider">Parameter</label>
-                        <input type="text" id="queryInput" placeholder="Enter number (e.g. 123456789)" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500 transition-colors font-mono">
+                        <input type="text" id="queryInput" placeholder="123456789" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500 transition-colors font-mono">
                     </div>
                     <button onclick="runTest()" id="testBtn" class="w-full md:w-auto px-8 py-3 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-semibold transition-all flex items-center justify-center gap-2 h-[50px]">
                         <i class="fa-solid fa-play" id="testBtnIcon"></i> <span id="testBtnText">Send</span>
@@ -155,11 +199,12 @@
         </div>
     </section>
 
+    <!-- DOCS SECTION -->
     <section id="docs" class="py-24 px-6 relative z-10">
         <div class="max-w-5xl mx-auto">
             <div class="text-center mb-12" data-aos="fade-up">
                 <h2 class="text-3xl font-bold text-white mb-4">API Documentation</h2>
-                <p class="text-gray-400">Direct endpoints. Ready for production.</p>
+                <p class="text-gray-400">Direct endpoints. Requires API Key.</p>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
@@ -177,8 +222,8 @@
                     <p class="text-sm text-gray-400 mb-6">Fetches mobile number details, carrier, and location information.</p>
                     
                     <div class="bg-black/50 border border-white/10 rounded-lg p-3 font-mono text-xs text-brand-300 flex justify-between items-center">
-                        <span class="truncate pr-4">https://tg-osint.ximanta.xyz/api/num2info?num=123456789</span>
-                        <button onclick="copyToClipboard('https://tg-osint.ximanta.xyz/api/num2info?num=123456789', this)" class="text-gray-400 hover:text-white transition-colors p-2" title="Copy URL">
+                        <span class="truncate pr-4">{{ request.host_url }}api/num2info?key=YOUR_KEY&num=123456789</span>
+                        <button onclick="copyToClipboard('{{ request.host_url }}api/num2info?key=YOUR_KEY&num=123456789', this)" class="text-gray-400 hover:text-white transition-colors p-2" title="Copy URL">
                             <i class="fa-regular fa-copy"></i>
                         </button>
                     </div>
@@ -197,8 +242,8 @@
                     <p class="text-sm text-gray-400 mb-6">Resolves Telegram user IDs and metadata from 10-digit phone numbers.</p>
                     
                     <div class="bg-black/50 border border-white/10 rounded-lg p-3 font-mono text-xs text-accent-300 flex justify-between items-center">
-                        <span class="truncate pr-4">https://tg-osint.ximanta.xyz/api/tg2num?query=1234567890</span>
-                        <button onclick="copyToClipboard('https://tg-osint.ximanta.xyz/api/tg2num?query=1234567890', this)" class="text-gray-400 hover:text-white transition-colors p-2" title="Copy URL">
+                        <span class="truncate pr-4">{{ request.host_url }}api/tg2num?key=YOUR_KEY&query=1234567890</span>
+                        <button onclick="copyToClipboard('{{ request.host_url }}api/tg2num?key=YOUR_KEY&query=1234567890', this)" class="text-gray-400 hover:text-white transition-colors p-2" title="Copy URL">
                             <i class="fa-regular fa-copy"></i>
                         </button>
                     </div>
@@ -232,7 +277,7 @@
                 'Bypassing WAFs seamlessly.',
                 'High-Speed OSINT Proxy.',
                 'Clean & Reliable JSON.',
-                'Secured by Cloudscraper & Jina.'
+                'Secured by InfinityFree & Jina.'
             ],
             typeSpeed: 40,
             backSpeed: 20,
@@ -258,6 +303,7 @@
             detectRetina: true
         });
 
+        // Copy functionality
         function copyToClipboard(text, btnElement) {
             navigator.clipboard.writeText(text).then(() => {
                 const icon = btnElement.querySelector('i');
@@ -266,68 +312,19 @@
             });
         }
 
-        async function runTest() {
-            const endpoint = document.getElementById('endpointSelect').value;
-            const inputVal = document.getElementById('queryInput').value.trim();
-            const output = document.getElementById('terminalOutput');
-            const btn = document.getElementById('testBtn');
-            const btnIcon = document.getElementById('testBtnIcon');
-            const btnText = document.getElementById('testBtnText');
+        // Key Generation
+        async function generateKey() {
+            const label = document.getElementById('genLabel').value || 'My Key';
+            const api_type = document.getElementById('genApiType').value;
+            const days = document.getElementById('genDays').value;
+            const limit = document.getElementById('genLimit').value;
+            const admin_password = document.getElementById('genPassword').value;
+            const btn = document.getElementById('genBtn');
+            const outputBox = document.getElementById('keyResultBox');
 
-            if (!inputVal) {
-                output.innerHTML = '<span class="text-red-400">// Error: Please enter a parameter.</span>';
+            if (!admin_password) {
+                alert("Please enter Admin Password!");
                 return;
             }
 
-            btn.disabled = true;
-            btn.classList.add('opacity-75', 'cursor-not-allowed');
-            btnIcon.className = 'fa-solid fa-spinner fa-spin';
-            btnText.innerText = 'Testing...';
-            output.innerHTML = '<span class="text-gray-500">// Fetching...</span>';
-
-            const paramName = endpoint === 'num2info' ? 'num' : 'query';
-            const url = `/api/${endpoint}?${paramName}=${encodeURIComponent(inputVal)}`;
-
-            try {
-                const res = await fetch(url);
-                const data = await res.json();
-                
-                output.innerHTML = `<span class="text-blue-400">// HTTP ${res.status} ${res.statusText}</span>\n` + 
-                                   JSON.stringify(data, null, 4)
-                                     .replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, function (match) {
-                                        let cls = 'text-yellow-300';
-                                        if (/^"/.test(match)) {
-                                            if (/:$/.test(match)) {
-                                                cls = 'text-brand-300';
-                                            } else {
-                                                cls = 'text-green-400';
-                                            }
-                                        } else if (/true|false/.test(match)) {
-                                            cls = 'text-accent-400';
-                                        } else if (/null/.test(match)) {
-                                            cls = 'text-gray-500';
-                                        }
-                                        return '<span class="' + cls + '">' + match + '</span>';
-                                    });
-            } catch (err) {
-                output.innerHTML = `<span class="text-red-400">// Network Error:\n${err.message}</span>`;
-            } finally {
-                btn.disabled = false;
-                btn.classList.remove('opacity-75', 'cursor-not-allowed');
-                btnIcon.className = 'fa-solid fa-play';
-                btnText.innerText = 'Send';
-            }
-        }
-
-        window.addEventListener('scroll', () => {
-            const nav = document.getElementById('navbar');
-            if (window.scrollY > 20) {
-                nav.classList.add('bg-[#050505]/90', 'shadow-lg');
-            } else {
-                nav.classList.remove('bg-[#050505]/90', 'shadow-lg');
-            }
-        });
-    </script>
-</body>
-  </html>
-  
+            btn.innerHTML = '<i 
