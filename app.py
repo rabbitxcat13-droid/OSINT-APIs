@@ -34,58 +34,75 @@ ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")
 # ============================================================
 # DATABASE SETUP (SQLite)
 # ============================================================
+def get_db_connection():
+    conn = sqlite3.connect('api_keys.db', check_same_thread=False)
+    return conn
+
 def init_db():
-    conn = sqlite3.connect('api_keys.db')
+    conn = get_db_connection()
     c = conn.cursor()
-    # Added 'status' column
     c.execute('''CREATE TABLE IF NOT EXISTS keys
                  (key TEXT PRIMARY KEY, label TEXT, api_type TEXT, expires_at TEXT, call_limit INTEGER, calls_used INTEGER, status TEXT DEFAULT 'active')''')
-    # Safe migration for existing databases
     try:
         c.execute("ALTER TABLE keys ADD COLUMN status TEXT DEFAULT 'active'")
     except sqlite3.OperationalError:
-        pass # Column already exists
+        pass 
     conn.commit()
     conn.close()
 
 init_db()
 
 def is_key_valid(key, requested_api):
-    conn = sqlite3.connect('api_keys.db')
+    conn = get_db_connection()
     c = conn.cursor()
     c.execute("SELECT expires_at, call_limit, calls_used, api_type, status FROM keys WHERE key=?", (key,))
     row = c.fetchone()
     
     if not row:
         conn.close()
-        return False, "Invalid API Key"
+        return False, "Invalid API Key", None
     
     expires_at = datetime.fromisoformat(row[0])
     call_limit = row[1]
     calls_used = row[2]
     api_type = row[3]
-    status = row[4]
+    status = row[4] if row[4] else 'active'
     
     if status == 'disabled':
         conn.close()
-        return False, "API Key is disabled by Admin"
+        return False, "API Key is disabled by Admin", None
         
     if datetime.now() > expires_at:
         conn.close()
-        return False, "API Key Expired"
+        return False, "API Key Expired", None
         
     if calls_used >= call_limit:
         conn.close()
-        return False, "Call Limit Exceeded"
+        return False, "Call Limit Exceeded", None
         
     if api_type != "both" and api_type != requested_api:
         conn.close()
-        return False, f"This key is not valid for {requested_api}"
+        return False, f"This key is not valid for {requested_api}", None
 
+    # Update usage count
     c.execute("UPDATE keys SET calls_used = calls_used + 1 WHERE key=?", (key,))
     conn.commit()
+    
+    # Fetch updated calls_used to show exact current usage
+    c.execute("SELECT calls_used FROM keys WHERE key=?", (key,))
+    new_calls_used = c.fetchone()[0]
     conn.close()
-    return True, "Valid"
+    
+    # Prepare key_info dictionary for response
+    key_details = {
+        "Key": key,
+        "used": new_calls_used,
+        "limit": call_limit,
+        "remaining": call_limit - new_calls_used,
+        "expires": expires_at.strftime("%Y-%m-%d %H:%M:%S")
+    }
+    
+    return True, "Valid", key_details
 
 # ============================================================
 # ROUTES
@@ -100,92 +117,110 @@ def health_check():
 
 @app.route('/api/generate', methods=['POST'])
 def generate_key():
-    data = request.json
-    if data.get('admin_password') != ADMIN_PASSWORD:
-        return jsonify({"success": False, "error": "Unauthorized: Wrong Admin Password"}), 401
-        
-    label = data.get('label', 'My Key')
-    api_type = data.get('api_type', 'both')
-    days = int(data.get('days', 30))
-    limit = int(data.get('limit', 1000))
-    
-    custom_key = data.get('custom_key', '').strip()
-    new_key = custom_key if custom_key else "osint_" + secrets.token_hex(16)
-    
-    expires_at = (datetime.now() + timedelta(days=days)).isoformat()
-    
     try:
-        conn = sqlite3.connect('api_keys.db')
+        data = request.json
+        if data.get('admin_password') != ADMIN_PASSWORD:
+            return jsonify({"success": False, "error": "Unauthorized: Wrong Admin Password"}), 401
+            
+        label = data.get('label', 'My Key')
+        api_type = data.get('api_type', 'both')
+        days = int(data.get('days', 30))
+        limit = int(data.get('limit', 1000))
+        
+        custom_key = data.get('custom_key', '').strip()
+        new_key = custom_key if custom_key else "osint_" + secrets.token_hex(16)
+        
+        expires_at = (datetime.now() + timedelta(days=days)).isoformat()
+        
+        conn = get_db_connection()
         c = conn.cursor()
         c.execute("INSERT INTO keys (key, label, api_type, expires_at, call_limit, calls_used, status) VALUES (?, ?, ?, ?, ?, 0, 'active')",
                   (new_key, label, api_type, expires_at, limit))
         conn.commit()
         conn.close()
+        
+        return jsonify({"success": True, "api_key": new_key, "label": label, "api_type": api_type})
     except sqlite3.IntegrityError:
         return jsonify({"success": False, "error": "This custom key already exists."}), 400
-    
-    return jsonify({"success": True, "api_key": new_key, "label": label, "api_type": api_type})
+    except Exception as e:
+        return jsonify({"success": False, "error": f"Server Error: {str(e)}"}), 500
 
-# ============================================================
-# ADMIN DASHBOARD ENDPOINTS
-# ============================================================
 @app.route('/api/admin/keys', methods=['POST'])
 def admin_get_keys():
-    data = request.json
-    if data.get('admin_password') != ADMIN_PASSWORD:
-        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    try:
+        data = request.json
+        if data.get('admin_password') != ADMIN_PASSWORD:
+            return jsonify({"success": False, "error": "Unauthorized"}), 401
+            
+        conn = get_db_connection()
+        c = conn.cursor()
+        c.execute("SELECT key, label, api_type, expires_at, call_limit, calls_used, status FROM keys ORDER BY rowid DESC")
+        rows = c.fetchall()
+        conn.close()
         
-    conn = sqlite3.connect('api_keys.db')
-    c = conn.cursor()
-    c.execute("SELECT key, label, api_type, expires_at, call_limit, calls_used, status FROM keys ORDER BY rowid DESC")
-    rows = c.fetchall()
-    conn.close()
-    
-    keys = []
-    for r in rows:
-        keys.append({
-            "key": r[0], "label": r[1], "api_type": r[2], 
-            "expires_at": r[3], "call_limit": r[4], 
-            "calls_used": r[5], "status": r[6]
-        })
-    return jsonify({"success": True, "keys": keys})
+        keys = []
+        for r in rows:
+            keys.append({
+                "key": r[0], "label": r[1], "api_type": r[2], 
+                "expires_at": r[3], "call_limit": r[4], 
+                "calls_used": r[5], "status": r[6] if r[6] else 'active'
+            })
+        return jsonify({"success": True, "keys": keys})
+    except Exception as e:
+        return jsonify({"success": False, "error": f"Database Error: {str(e)}"}), 500
 
 @app.route('/api/admin/action', methods=['POST'])
 def admin_action():
-    data = request.json
-    if data.get('admin_password') != ADMIN_PASSWORD:
-        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    try:
+        data = request.json
+        if data.get('admin_password') != ADMIN_PASSWORD:
+            return jsonify({"success": False, "error": "Unauthorized"}), 401
+            
+        action = data.get('action')
+        key = data.get('key')
         
-    action = data.get('action')
-    key = data.get('key')
-    
-    conn = sqlite3.connect('api_keys.db')
-    c = conn.cursor()
-    
-    if action == 'delete':
-        c.execute("DELETE FROM keys WHERE key=?", (key,))
-    elif action == 'toggle':
-        c.execute("UPDATE keys SET status = CASE WHEN status = 'active' THEN 'disabled' ELSE 'active' END WHERE key=?", (key,))
-    elif action == 'expire':
-        yesterday = (datetime.now() - timedelta(days=1)).isoformat()
-        c.execute("UPDATE keys SET expires_at=? WHERE key=?", (yesterday, key))
+        conn = get_db_connection()
+        c = conn.cursor()
         
-    conn.commit()
-    conn.close()
-    return jsonify({"success": True})
+        if action == 'delete':
+            c.execute("DELETE FROM keys WHERE key=?", (key,))
+        elif action == 'toggle':
+            c.execute("UPDATE keys SET status = CASE WHEN status = 'active' THEN 'disabled' ELSE 'active' END WHERE key=?", (key,))
+        elif action == 'expire':
+            yesterday = (datetime.now() - timedelta(days=1)).isoformat()
+            c.execute("UPDATE keys SET expires_at=? WHERE key=?", (yesterday, key))
+            
+        conn.commit()
+        conn.close()
+        return jsonify({"success": True})
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
 
 # ============================================================
 # HELPERS & FETCH LOGIC
 # ============================================================
-def _brand_response(data: dict) -> dict:
-    if not isinstance(data, dict): return data
+def _brand_response(data: dict, key_details: dict = None) -> dict:
+    if not isinstance(data, dict): data = {}
+    
+    # 1. Force our branding
     data["owner"] = YOUR_OWNER
     data["powered_by"] = YOUR_POWERED_BY
     data["powered_by_store"] = YOUR_POWERED_BY_URL
     
-    junk_keys = ("key_info", "key", "Key", "api_key", "expires", "limit", "remaining", "used", "credits", "credit", "developer", "response_ms", "status")
+    # 2. Remove target API junk & credits (just in case they send it)
+    junk_keys = (
+        "key_info", "key", "Key", "api_key", "expires", "limit", 
+        "remaining", "used", "credits", "credit", "developer", 
+        "response_ms", "status"
+    )
+    
     for junk_key in junk_keys:
         data.pop(junk_key, None)
+        
+    # 3. Add our own Key Info
+    if key_details:
+        data["key_info"] = key_details
+        
     data.setdefault("success", True)
     data.setdefault("version", "69")
     return data
@@ -225,7 +260,8 @@ def _fetch_with_fallback(target_url: str):
 def proxy_num2info():
     api_key = request.args.get('key')
     if not api_key: return jsonify({"success": False, "error": "Missing API Key"}), 401
-    is_valid, msg = is_key_valid(api_key, "num2info")
+    
+    is_valid, msg, key_details = is_key_valid(api_key, "num2info")
     if not is_valid: return jsonify({"success": False, "error": msg}), 403
 
     num = request.args.get('num')
@@ -234,7 +270,7 @@ def proxy_num2info():
 
     try:
         parsed = _fetch_with_fallback(f"{TARGET_NUM2INFO}{num}")
-        return jsonify(_brand_response(parsed))
+        return jsonify(_brand_response(parsed, key_details))
     except Exception as e:
         return jsonify({"success": False, "error": "Upstream unreachable.", "debug": str(e)}), 504
 
@@ -242,7 +278,8 @@ def proxy_num2info():
 def proxy_tg2num():
     api_key = request.args.get('key')
     if not api_key: return jsonify({"success": False, "error": "Missing API Key"}), 401
-    is_valid, msg = is_key_valid(api_key, "tg2num")
+    
+    is_valid, msg, key_details = is_key_valid(api_key, "tg2num")
     if not is_valid: return jsonify({"success": False, "error": msg}), 403
 
     query = request.args.get('query')
@@ -251,7 +288,7 @@ def proxy_tg2num():
 
     try:
         parsed = _fetch_with_fallback(f"{TARGET_TG2NUM}{query}")
-        return jsonify(_brand_response(parsed))
+        return jsonify(_brand_response(parsed, key_details))
     except Exception as e:
         return jsonify({"success": False, "error": "Upstream unreachable.", "debug": str(e)}), 504
 
