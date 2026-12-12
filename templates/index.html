@@ -53,6 +53,7 @@
             <div class="flex items-center gap-6 text-sm font-medium">
                 <a href="#generator" class="hover:text-brand-400 transition-colors hidden md:block">Generate Key</a>
                 <a href="#tester" class="hover:text-brand-400 transition-colors hidden md:block">Tester</a>
+                <a href="#admin" class="hover:text-brand-400 transition-colors hidden md:block text-brand-400 font-bold">Admin Panel</a>
                 <a href="{{ powered_by_url }}" target="_blank" class="flex items-center gap-2 bg-white/5 hover:bg-white/10 px-4 py-2 rounded-full border border-white/10 transition-all text-white">
                     <i class="fa-brands fa-telegram text-blue-400"></i> Store
                 </a>
@@ -75,21 +76,18 @@
                 <span class="text-transparent bg-clip-text bg-gradient-to-r from-brand-400 to-accent-400">OSINT API</span>
             </h1>
             
-            <div class="text-lg md:text-xl text-gray-400 mb-10 h-10 font-medium font-mono">
-                <span id="typed-text">Bypassing WAFs seamlessly.</span>
-            </div>
-
-            <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
-                <a href="#generator" class="w-full sm:w-auto px-8 py-3.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-semibold transition-all shadow-[0_0_20px_rgba(99,102,241,0.4)] hover:shadow-[0_0_30px_rgba(99,102,241,0.6)] flex items-center justify-center gap-2">
+            <div class="flex flex-col sm:flex-row items-center justify-center gap-4 mt-8">
+                <a href="#generator" class="w-full sm:w-auto px-8 py-3.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-semibold transition-all flex items-center justify-center gap-2">
                     <i class="fa-solid fa-key"></i> Generate API Key
                 </a>
-                <a href="#tester" class="w-full sm:w-auto px-8 py-3.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-white font-semibold transition-all flex items-center justify-center gap-2">
-                    <i class="fa-solid fa-terminal"></i> Test API
+                <a href="#admin" class="w-full sm:w-auto px-8 py-3.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-white font-semibold transition-all flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-user-shield"></i> Admin Dashboard
                 </a>
             </div>
         </div>
     </header>
 
+    <!-- KEY GENERATOR SECTION -->
     <section id="generator" class="py-24 px-6 relative z-10">
         <div class="max-w-3xl mx-auto">
             <div class="text-center mb-10">
@@ -110,7 +108,7 @@
                     <div>
                         <label class="block text-xs font-medium text-gray-400 mb-2">Select API</label>
                         <select id="genApiType" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500 appearance-none">
-                            <option value="both">Both APIs (Num2Info & TG2Num)</option>
+                            <option value="both">Both APIs</option>
                             <option value="num2info">Only Num2Info</option>
                             <option value="tg2num">Only TG2Num</option>
                         </select>
@@ -142,6 +140,54 @@
         </div>
     </section>
 
+    <!-- ADMIN DASHBOARD SECTION -->
+    <section id="admin" class="py-24 px-6 relative z-10">
+        <div class="max-w-6xl mx-auto">
+            <div class="text-center mb-10">
+                <h2 class="text-3xl font-bold text-white mb-4">Admin Dashboard</h2>
+                <p class="text-gray-400">Manage your API keys, limit usage, and revoke access.</p>
+            </div>
+
+            <!-- Login Box -->
+            <div id="adminLoginBox" class="glass-card rounded-2xl p-6 shadow-2xl max-w-md mx-auto">
+                <label class="block text-xs font-medium text-gray-400 mb-2">Admin Password</label>
+                <input type="password" id="adminPassInput" placeholder="Enter password to unlock dashboard" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500 mb-4">
+                <button onclick="loadAdminDashboard()" class="w-full bg-brand-600 hover:bg-brand-500 text-white font-bold py-3 rounded-lg transition-all">
+                    Unlock Dashboard
+                </button>
+            </div>
+
+            <!-- Dashboard (Hidden Initially) -->
+            <div id="adminDashboard" class="hidden glass-card rounded-2xl overflow-hidden shadow-2xl">
+                <div class="p-6 border-b border-white/10 flex justify-between items-center bg-[#121214]">
+                    <h3 class="text-xl font-bold text-white"><i class="fa-solid fa-list-check mr-2"></i> Active API Keys</h3>
+                    <button onclick="refreshDashboard()" class="px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-sm transition-all text-white">
+                        <i class="fa-solid fa-rotate-right"></i> Refresh
+                    </button>
+                </div>
+                
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm text-gray-400">
+                        <thead class="text-xs uppercase bg-black/50 text-gray-500">
+                            <tr>
+                                <th class="px-6 py-4">Label / Key</th>
+                                <th class="px-6 py-4">Type</th>
+                                <th class="px-6 py-4">Usage / Limit</th>
+                                <th class="px-6 py-4">Expiry</th>
+                                <th class="px-6 py-4">Status</th>
+                                <th class="px-6 py-4 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminTableBody">
+                            <!-- JS will inject rows here -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- TESTER SECTION -->
     <section id="tester" class="py-24 px-6 relative z-10">
         <div class="max-w-4xl mx-auto">
             <div class="text-center mb-10">
@@ -172,12 +218,6 @@
                 </div>
 
                 <div class="bg-[#0a0a0c] p-6 relative">
-                    <div class="flex items-center gap-2 mb-4">
-                        <div class="w-3 h-3 rounded-full bg-red-500/80"></div>
-                        <div class="w-3 h-3 rounded-full bg-yellow-500/80"></div>
-                        <div class="w-3 h-3 rounded-full bg-green-500/80"></div>
-                        <span class="ml-2 text-xs font-mono text-gray-500">Response Output</span>
-                    </div>
                     <pre class="terminal-scroll overflow-auto max-h-[400px] text-sm font-mono text-green-400"><code id="terminalOutput">// Waiting for request...</code></pre>
                 </div>
             </div>
@@ -205,9 +245,7 @@
         }
         if (typeof tsParticles !== 'undefined') {
             tsParticles.load("tsparticles", {
-                fpsLimit: 60, interactivity: { events: { onHover: { enable: true, mode: "grab" }, resize: true }, modes: { grab: { distance: 150, links: { opacity: 0.4 } } } },
-                particles: { color: { value: ["#6366f1", "#a855f7"] }, links: { color: "#6366f1", distance: 150, enable: true, opacity: 0.15, width: 1 }, move: { direction: "none", enable: true, outModes: { default: "bounce" }, random: false, speed: 1.2, straight: false }, number: { density: { enable: true, area: 800 }, value: 80 }, opacity: { value: 0.5 }, shape: { type: "circle" }, size: { value: { min: 1, max: 3 } } },
-                detectRetina: true
+                fpsLimit: 60, particles: { color: { value: ["#6366f1", "#a855f7"] }, links: { color: "#6366f1", distance: 150, enable: true, opacity: 0.15, width: 1 }, move: { enable: true, speed: 1.2 }, number: { value: 80 }, size: { value: { min: 1, max: 3 } } }
             });
         }
 
@@ -220,6 +258,7 @@
             });
         }
 
+        // --- KEY GENERATOR ---
         async function generateKey() {
             const label = document.getElementById('genLabel').value || 'My Key';
             const custom_key = document.getElementById('genCustomKey').value.trim();
@@ -233,15 +272,13 @@
             const container = document.getElementById('generatedUrlsContainer');
 
             if (!admin_password) { alert("Please enter Admin Password!"); return; }
-
             btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Generating...';
             btn.disabled = true;
             outputBox.classList.add('hidden');
 
             try {
                 const res = await fetch('/api/generate', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ label, custom_key, api_type, days, limit, admin_password })
                 });
                 const data = await res.json();
@@ -275,178 +312,118 @@
                 } else {
                     alert("Error: " + (data.error || "Unknown Error"));
                 }
-            } catch (e) {
-                alert("Error: " + e.message);
-            } finally {
+            } catch (e) { alert("Error: " + e.message); } 
+            finally {
                 btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Generate Key';
                 btn.disabled = false;
             }
         }
 
-        async function runTest() {
-            const key = document.getElementById('testApiKey').value.trim();
-            const endpoint = document.getElementById('endpointSelect').value;
-            const inputVal = document.getElementById('queryInput').value.trim();
-            const output = document.getElementById('terminalOutput');
-            const btn = document.getElementById('testBtn');
-            const btnIcon = document.getElementById('testBtnIcon');
-            const btnText = document.getElementById('testBtnText');
+        // --- ADMIN DASHBOARD LOGIC ---
+        let currentAdminPass = "";
 
-            if (!key || !inputVal) {
-                output.innerHTML = '<span class="text-red-400">// Error: API Key and Parameter are required.</span>';
-                return;
-            }
-
-            btn.disabled = true;
-            btn.classList.add('opacity-75', 'cursor-not-allowed');
-            btnIcon.className = 'fa-solid fa-spinner fa-spin';
-            btnText.innerText = 'Testing...';
-            output.innerHTML = '<span class="text-gray-500">// Fetching...</span>';
-
-            const paramName = endpoint === 'num2info' ? 'num' : 'query';
-            const url = `/api/${endpoint}?key=${encodeURIComponent(key)}&${paramName}=${encodeURIComponent(inputVal)}`;
-
-            // FRONTEND TIMEOUT LOGIC (15 seconds max)
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 15000);
-
-            try {
-                const res = await fetch(url, { signal: controller.signal });
-                clearTimeout(timeoutId);
-                
-                const data = await res.json();
-                output.innerHTML = `<span class="text-blue-400">// HTTP ${res.status} ${res.statusText}</span>\n` + 
-                                   JSON.stringify(data, null, 4)
-                                     .replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, flass="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500 font-mono text-sm">
-                    </div>
-                    <div class="flex-1 w-full">
-                        <label class="block text-xs font-medium text-gray-400 mb-2 uppercase tracking-wider">Endpoint</label>
-                        <select id="endpointSelect" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500 transition-colors appearance-none">
-                            <option value="num2info">Num2Info (Mobile Number)</option>
-                            <option value="tg2num">TG2Num (Telegram Query)</option>
-                        </select>
-                    </div>
-                    <div class="flex-1 w-full">
-                        <label class="block text-xs font-medium text-gray-400 mb-2 uppercase tracking-wider">Parameter</label>
-                        <input type="text" id="queryInput" placeholder="123456789" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500 transition-colors font-mono">
-                    </div>
-                    <button onclick="runTest()" id="testBtn" class="w-full md:w-auto px-8 py-3 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-semibold transition-all flex items-center justify-center gap-2 h-[50px]">
-                        <i class="fa-solid fa-play" id="testBtnIcon"></i> <span id="testBtnText">Send</span>
-                    </button>
-                </div>
-
-                <div class="bg-[#0a0a0c] p-6 relative">
-                    <div class="flex items-center gap-2 mb-4">
-                        <div class="w-3 h-3 rounded-full bg-red-500/80"></div>
-                        <div class="w-3 h-3 rounded-full bg-yellow-500/80"></div>
-                        <div class="w-3 h-3 rounded-full bg-green-500/80"></div>
-                        <span class="ml-2 text-xs font-mono text-gray-500">Response Output</span>
-                    </div>
-                    <pre class="terminal-scroll overflow-auto max-h-[400px] text-sm font-mono text-green-400"><code id="terminalOutput">// Waiting for request...</code></pre>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <footer class="border-t border-white/10 py-10 relative z-10 bg-[#050505]/80 backdrop-blur-md">
-        <div class="max-w-7xl mx-auto px-6 flex flex-col md:flex-row justify-between items-center gap-6">
-            <div class="flex items-center gap-4">
-                <span class="text-sm text-gray-400">© 2026 <strong class="text-white">{{ owner }}</strong>. All rights reserved.</span>
-            </div>
-            <div class="flex items-center gap-6 text-sm text-gray-400">
-                <span>Powered by <strong class="text-white">{{ powered_by }}</strong></span>
-                <span class="px-2 py-1 bg-white/5 rounded border border-white/10 text-xs font-mono text-brand-400">v69</span>
-            </div>
-        </div>
-    </footer>
-
-    <script src="https://cdn.jsdelivr.net/npm/typed.js@2.0.12"></script>
-    <script src="https://cdn.jsdelivr.net/npm/tsparticles@2.12.0/tsparticles.bundle.min.js"></script>
-
-    <script>
-        if (typeof Typed !== 'undefined') {
-            new Typed('#typed-text', { strings: ['Bypassing WAFs seamlessly.', 'High-Speed OSINT Proxy.', 'Clean & Reliable JSON.', 'Secured by InfinityFree & Jina.'], typeSpeed: 40, backSpeed: 20, backDelay: 2000, loop: true });
-        }
-        if (typeof tsParticles !== 'undefined') {
-            tsParticles.load("tsparticles", {
-                fpsLimit: 60, interactivity: { events: { onHover: { enable: true, mode: "grab" }, resize: true }, modes: { grab: { distance: 150, links: { opacity: 0.4 } } } },
-                particles: { color: { value: ["#6366f1", "#a855f7"] }, links: { color: "#6366f1", distance: 150, enable: true, opacity: 0.15, width: 1 }, move: { direction: "none", enable: true, outModes: { default: "bounce" }, random: false, speed: 1.2, straight: false }, number: { density: { enable: true, area: 800 }, value: 80 }, opacity: { value: 0.5 }, shape: { type: "circle" }, size: { value: { min: 1, max: 3 } } },
-                detectRetina: true
-            });
-        }
-
-        function copyToClipboard(text, btnElement) {
-            navigator.clipboard.writeText(text).then(() => {
-                const icon = btnElement.querySelector('i');
-                const originalClass = icon.className;
-                icon.className = 'fa-solid fa-check text-green-500';
-                setTimeout(() => { icon.className = originalClass; }, 2000);
-            });
-        }
-
-        async function generateKey() {
-            const label = document.getElementById('genLabel').value || 'My Key';
-            const custom_key = document.getElementById('genCustomKey').value.trim();
-            const api_type = document.getElementById('genApiType').value;
-            const days = document.getElementById('genDays').value;
-            const limit = document.getElementById('genLimit').value;
-            const admin_password = document.getElementById('genPassword').value;
+        async function loadAdminDashboard() {
+            const pass = document.getElementById('adminPassInput').value;
+            if (!pass) { alert("Please enter admin password!"); return; }
             
-            const btn = document.getElementById('genBtn');
-            const outputBox = document.getElementById('keyResultBox');
-            const container = document.getElementById('generatedUrlsContainer');
-
-            if (!admin_password) { alert("Please enter Admin Password!"); return; }
-
-            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Generating...';
-            btn.disabled = true;
-            outputBox.classList.add('hidden');
-
             try {
-                const res = await fetch('/api/generate', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ label, custom_key, api_type, days, limit, admin_password })
+                const res = await fetch('/api/admin/keys', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ admin_password: pass })
                 });
                 const data = await res.json();
-                
+
                 if (data.success) {
-                    outputBox.classList.remove('hidden');
-                    container.innerHTML = '';
-                    const host = window.location.origin; 
-                    const key = data.api_key;
-                    document.getElementById('testApiKey').value = key;
-
-                    const createUrlBox = (title, url) => {
-                        const div = document.createElement('div');
-                        div.innerHTML = `
-                            <p class="text-xs text-gray-400 mb-1">${title}</p>
-                            <div class="flex justify-between items-center bg-black p-3 rounded border border-white/10">
-                                <code class="text-green-400 text-xs truncate pr-2">${url}</code>
-                                <button class="copy-btn text-gray-400 hover:text-white transition-colors"><i class="fa-regular fa-copy"></i></button>
-                            </div>
-                        `;
-                        div.querySelector('.copy-btn').onclick = function() { copyToClipboard(url, this); };
-                        return div;
-                    };
-
-                    if (api_type === 'num2info' || api_type === 'both') {
-                        container.appendChild(createUrlBox('Num2Info Endpoint', `${host}/api/num2info?key=${key}&num=123456789`));
-                    }
-                    if (api_type === 'tg2num' || api_type === 'both') {
-                        container.appendChild(createUrlBox('TG2Num Endpoint', `${host}/api/tg2num?key=${key}&query=1234567890`));
-                    }
+                    currentAdminPass = pass;
+                    document.getElementById('adminLoginBox').classList.add('hidden');
+                    document.getElementById('adminDashboard').classList.remove('hidden');
+                    renderAdminTable(data.keys);
                 } else {
-                    alert("Error: " + (data.error || "Unknown Error"));
+                    alert("Unauthorized: Wrong Password");
                 }
-            } catch (e) {
-                alert("Error: " + e.message);
-            } finally {
-                btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Generate Key';
-                btn.disabled = false;
-            }
+            } catch(e) { alert("Server error!"); }
         }
 
+        async function refreshDashboard() {
+            if (!currentAdminPass) return;
+            const res = await fetch('/api/admin/keys', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ admin_password: currentAdminPass })
+            });
+            const data = await res.json();
+            if (data.success) renderAdminTable(data.keys);
+        }
+
+        function renderAdminTable(keys) {
+            const tbody = document.getElementById('adminTableBody');
+            tbody.innerHTML = '';
+            
+            if(keys.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-gray-500">No API keys found.</td></tr>`;
+                return;
+            }
+
+            keys.forEach(k => {
+                // Determine expiry status
+                const expiryDate = new Date(k.expires_at);
+                const isExpired = expiryDate < new Date();
+                
+                // Styling based on status
+                let statusBadge = '';
+                if (k.status === 'disabled') {
+                    statusBadge = '<span class="px-2 py-1 bg-red-500/20 text-red-400 text-xs rounded border border-red-500/30">Disabled</span>';
+                } else if (isExpired) {
+                    statusBadge = '<span class="px-2 py-1 bg-yellow-500/20 text-yellow-400 text-xs rounded border border-yellow-500/30">Expired</span>';
+                } else {
+                    statusBadge = '<span class="px-2 py-1 bg-green-500/20 text-green-400 text-xs rounded border border-green-500/30">Active</span>';
+                }
+
+                const tr = document.createElement('tr');
+                tr.className = 'border-b border-white/5 hover:bg-white/5 transition-colors';
+                tr.innerHTML = `
+                    <td class="px-6 py-4">
+                        <div class="font-bold text-white text-sm">${k.label}</div>
+                        <div class="text-xs font-mono text-gray-500 truncate max-w-[150px]">${k.key}</div>
+                    </td>
+                    <td class="px-6 py-4 text-xs capitalize">${k.api_type}</td>
+                    <td class="px-6 py-4">
+                        <div class="text-xs">${k.calls_used} / ${k.call_limit}</div>
+                        <div class="w-full bg-gray-700 rounded-full h-1 mt-1">
+                            <div class="bg-brand-500 h-1 rounded-full" style="width: ${Math.min((k.calls_used/k.call_limit)*100, 100)}%"></div>
+                        </div>
+                    </td>
+                    <td class="px-6 py-4 text-xs">${isExpired ? '<span class="text-red-400">Expired</span>' : expiryDate.toLocaleDateString()}</td>
+                    <td class="px-6 py-4">${statusBadge}</td>
+                    <td class="px-6 py-4 text-right space-x-2">
+                        <button onclick="adminAction('${k.key}', 'toggle', this)" class="p-2 text-yellow-400 hover:bg-yellow-400/10 rounded transition-all" title="Toggle Active/Disable">
+                            <i class="fa-solid fa-power-off"></i>
+                        </button>
+                        <button onclick="adminAction('${k.key}', 'expire', this)" class="p-2 text-orange-400 hover:bg-orange-400/10 rounded transition-all" title="Force Expire">
+                            <i class="fa-solid fa-clock"></i>
+                        </button>
+                        <button onclick="adminAction('${k.key}', 'delete', this)" class="p-2 text-red-400 hover:bg-red-400/10 rounded transition-all" title="Delete Key">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        async function adminAction(key, action, btnElement) {
+            if(!confirm(`Are you sure you want to ${action} this key?`)) return;
+            
+            btnElement.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+            try {
+                await fetch('/api/admin/action', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ admin_password: currentAdminPass, action: action, key: key })
+                });
+                refreshDashboard(); // Update table live
+            } catch(e) { alert("Action failed"); }
+        }
+
+        // --- TESTER LOGIC ---
         async function runTest() {
             const key = document.getElementById('testApiKey').value.trim();
             const endpoint = document.getElementById('endpointSelect').value;
@@ -461,24 +438,20 @@
                 return;
             }
 
-            btn.disabled = true;
-            btn.classList.add('opacity-75', 'cursor-not-allowed');
-            btnIcon.className = 'fa-solid fa-spinner fa-spin';
-            btnText.innerText = 'Testing...';
+            btn.disabled = true; btnIcon.className = 'fa-solid fa-spinner fa-spin'; btnText.innerText = 'Testing...';
             output.innerHTML = '<span class="text-gray-500">// Fetching...</span>';
 
             const paramName = endpoint === 'num2info' ? 'num' : 'query';
             const url = `/api/${endpoint}?key=${encodeURIComponent(key)}&${paramName}=${encodeURIComponent(inputVal)}`;
 
-            // FRONTEND TIMEOUT LOGIC (15 seconds max)
             const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 15000);
+            const timeoutId = setTimeout(() => controller.abort(), 25000);
 
             try {
                 const res = await fetch(url, { signal: controller.signal });
                 clearTimeout(timeoutId);
-                
                 const data = await res.json();
+                
                 output.innerHTML = `<span class="text-blue-400">// HTTP ${res.status} ${res.statusText}</span>\n` + 
                                    JSON.stringify(data, null, 4)
                                      .replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, function (match) {
@@ -490,24 +463,11 @@
                                     });
             } catch (err) {
                 clearTimeout(timeoutId);
-                if (err.name === 'AbortError') {
-                    output.innerHTML = `<span class="text-red-400">// Request Timed Out:\nThe API took too long to respond (> 15s).</span>`;
-                } else {
-                    output.innerHTML = `<span class="text-red-400">// Network Error:\n${err.message}</span>`;
-                }
+                output.innerHTML = err.name === 'AbortError' ? `<span class="text-red-400">// Request Timed Out</span>` : `<span class="text-red-400">// Error:\n${err.message}</span>`;
             } finally {
-                btn.disabled = false;
-                btn.classList.remove('opacity-75', 'cursor-not-allowed');
-                btnIcon.className = 'fa-solid fa-play';
-                btnText.innerText = 'Send';
+                btn.disabled = false; btnIcon.className = 'fa-solid fa-play'; btnText.innerText = 'Send';
             }
         }
-
-        window.addEventListener('scroll', () => {
-            const nav = document.getElementById('navbar');
-            if (window.scrollY > 20) { nav.classList.add('bg-[#050505]/90', 'shadow-lg'); }
-            else { nav.classList.remove('bg-[#050505]/90', 'shadow-lg'); }
-        });
     </script>
 </body>
 </html>
