@@ -37,8 +37,14 @@ ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")
 def init_db():
     conn = sqlite3.connect('api_keys.db')
     c = conn.cursor()
+    # Added 'status' column
     c.execute('''CREATE TABLE IF NOT EXISTS keys
-                 (key TEXT PRIMARY KEY, label TEXT, api_type TEXT, expires_at TEXT, call_limit INTEGER, calls_used INTEGER)''')
+                 (key TEXT PRIMARY KEY, label TEXT, api_type TEXT, expires_at TEXT, call_limit INTEGER, calls_used INTEGER, status TEXT DEFAULT 'active')''')
+    # Safe migration for existing databases
+    try:
+        c.execute("ALTER TABLE keys ADD COLUMN status TEXT DEFAULT 'active'")
+    except sqlite3.OperationalError:
+        pass # Column already exists
     conn.commit()
     conn.close()
 
@@ -47,7 +53,7 @@ init_db()
 def is_key_valid(key, requested_api):
     conn = sqlite3.connect('api_keys.db')
     c = conn.cursor()
-    c.execute("SELECT expires_at, call_limit, calls_used, api_type FROM keys WHERE key=?", (key,))
+    c.execute("SELECT expires_at, call_limit, calls_used, api_type, status FROM keys WHERE key=?", (key,))
     row = c.fetchone()
     
     if not row:
@@ -58,7 +64,12 @@ def is_key_valid(key, requested_api):
     call_limit = row[1]
     calls_used = row[2]
     api_type = row[3]
+    status = row[4]
     
+    if status == 'disabled':
+        conn.close()
+        return False, "API Key is disabled by Admin"
+        
     if datetime.now() > expires_at:
         conn.close()
         return False, "API Key Expired"
@@ -106,108 +117,114 @@ def generate_key():
     try:
         conn = sqlite3.connect('api_keys.db')
         c = conn.cursor()
-        c.execute("INSERT INTO keys (key, label, api_type, expires_at, call_limit, calls_used) VALUES (?, ?, ?, ?, ?, 0)",
+        c.execute("INSERT INTO keys (key, label, api_type, expires_at, call_limit, calls_used, status) VALUES (?, ?, ?, ?, ?, 0, 'active')",
                   (new_key, label, api_type, expires_at, limit))
         conn.commit()
         conn.close()
     except sqlite3.IntegrityError:
-        return jsonify({"success": False, "error": "This custom key already exists. Please try a different name."}), 400
-    except Exception as e:
-        return jsonify({"success": False, "error": f"Database error: {str(e)}"}), 500
+        return jsonify({"success": False, "error": "This custom key already exists."}), 400
     
-    return jsonify({
-        "success": True, 
-        "api_key": new_key,
-        "label": label,
-        "api_type": api_type,
-        "expires_in": f"{days} days",
-        "call_limit": limit
-    })
+    return jsonify({"success": True, "api_key": new_key, "label": label, "api_type": api_type})
 
 # ============================================================
-# Helpers
+# ADMIN DASHBOARD ENDPOINTS
+# ============================================================
+@app.route('/api/admin/keys', methods=['POST'])
+def admin_get_keys():
+    data = request.json
+    if data.get('admin_password') != ADMIN_PASSWORD:
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+        
+    conn = sqlite3.connect('api_keys.db')
+    c = conn.cursor()
+    c.execute("SELECT key, label, api_type, expires_at, call_limit, calls_used, status FROM keys ORDER BY rowid DESC")
+    rows = c.fetchall()
+    conn.close()
+    
+    keys = []
+    for r in rows:
+        keys.append({
+            "key": r[0], "label": r[1], "api_type": r[2], 
+            "expires_at": r[3], "call_limit": r[4], 
+            "calls_used": r[5], "status": r[6]
+        })
+    return jsonify({"success": True, "keys": keys})
+
+@app.route('/api/admin/action', methods=['POST'])
+def admin_action():
+    data = request.json
+    if data.get('admin_password') != ADMIN_PASSWORD:
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+        
+    action = data.get('action')
+    key = data.get('key')
+    
+    conn = sqlite3.connect('api_keys.db')
+    c = conn.cursor()
+    
+    if action == 'delete':
+        c.execute("DELETE FROM keys WHERE key=?", (key,))
+    elif action == 'toggle':
+        c.execute("UPDATE keys SET status = CASE WHEN status = 'active' THEN 'disabled' ELSE 'active' END WHERE key=?", (key,))
+    elif action == 'expire':
+        yesterday = (datetime.now() - timedelta(days=1)).isoformat()
+        c.execute("UPDATE keys SET expires_at=? WHERE key=?", (yesterday, key))
+        
+    conn.commit()
+    conn.close()
+    return jsonify({"success": True})
+
+# ============================================================
+# HELPERS & FETCH LOGIC
 # ============================================================
 def _brand_response(data: dict) -> dict:
     if not isinstance(data, dict): return data
-    
-    # 1. Force our branding
     data["owner"] = YOUR_OWNER
     data["powered_by"] = YOUR_POWERED_BY
     data["powered_by_store"] = YOUR_POWERED_BY_URL
     
-    # 2. Remove target API junk & credits (Added credit, developer, response_ms, status)
-    junk_keys = (
-        "key_info", "key", "Key", "api_key", "expires", "limit", 
-        "remaining", "used", "credits", "credit", "developer", 
-        "response_ms", "status"
-    )
-    
+    junk_keys = ("key_info", "key", "Key", "api_key", "expires", "limit", "remaining", "used", "credits", "credit", "developer", "response_ms", "status")
     for junk_key in junk_keys:
         data.pop(junk_key, None)
-        
     data.setdefault("success", True)
     data.setdefault("version", "69")
     return data
 
 def _fetch_with_fallback(target_url: str):
     error_log = []
-    
-    # Strategy 1: Advanced Cloudscraper (Handles Vercel & bypasses WAF)
     try:
-        scraper = cloudscraper.create_scraper(
-            browser={'browser': 'chrome', 'platform': 'windows', 'mobile': False},
-            enable_stealth=True, 
-            auto_refresh_on_403=True
-        )
+        scraper = cloudscraper.create_scraper(enable_stealth=True, auto_refresh_on_403=True)
         response = scraper.get(target_url, timeout=20)
-        
         if response.status_code == 200:
-            try:
-                return response.json()
-            except ValueError:
-                error_log.append("Cloudscraper got 200 but not valid JSON.")
+            return response.json()
         else:
-            error_log.append(f"Cloudscraper failed with status {response.status_code}")
+            error_log.append(f"Cloudscraper failed {response.status_code}")
     except Exception as e:
         error_log.append(f"Cloudscraper Error: {str(e)}")
 
-    # Strategy 2: Dedicated InfinityFree Bypass
     if HAS_INFINITYFREE:
         try:
             response = Bypasse.get(target_url)
             if response.status_code == 200 and "<html" not in response.text.lower():
                 return response.json()
-            else:
-                error_log.append("InfinityFree Bypass returned non-JSON.")
         except Exception as e:
-            error_log.append(f"InfinityFree Bypass Error: {str(e)}")
+            error_log.append(f"InfinityFree Error: {str(e)}")
 
-    # Strategy 3: Jina.ai Reader
     try:
         jina_url = f"https://r.jina.ai/{target_url}"
         response = httpx.get(jina_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
         if response.status_code == 200:
             match = re.search(r'\{.*\}', response.text, re.DOTALL)
-            if match: 
-                return json.loads(match.group(0))
-            else: 
-                error_log.append("Jina returned no JSON.")
-        else: 
-            error_log.append(f"Jina failed with status {response.status_code}")
+            if match: return json.loads(match.group(0))
     except Exception as e:
         error_log.append(f"Jina Error: {str(e)}")
 
-    # Agar sab fail ho jayein
     raise Exception(" | ".join(error_log))
 
-# ============================================================
-# ENDPOINT 1: Num2Info
-# ============================================================
 @app.route('/api/num2info', methods=['GET'])
 def proxy_num2info():
     api_key = request.args.get('key')
     if not api_key: return jsonify({"success": False, "error": "Missing API Key"}), 401
-        
     is_valid, msg = is_key_valid(api_key, "num2info")
     if not is_valid: return jsonify({"success": False, "error": msg}), 403
 
@@ -215,21 +232,16 @@ def proxy_num2info():
     if not num: return jsonify({"success": False, "error": "Missing 'num' parameter"}), 400
     if not TARGET_NUM2INFO: return jsonify({"success": False, "error": "Server config error."}), 500
 
-    target_url = f"{TARGET_NUM2INFO}{num}"
     try:
-        parsed = _fetch_with_fallback(target_url)
+        parsed = _fetch_with_fallback(f"{TARGET_NUM2INFO}{num}")
         return jsonify(_brand_response(parsed))
     except Exception as e:
-        return jsonify({"success": False, "error": "Target API is down or blocking requests.", "debug": str(e)}), 504
+        return jsonify({"success": False, "error": "Upstream unreachable.", "debug": str(e)}), 504
 
-# ============================================================
-# ENDPOINT 2: TG2Num
-# ============================================================
 @app.route('/api/tg2num', methods=['GET'])
 def proxy_tg2num():
     api_key = request.args.get('key')
     if not api_key: return jsonify({"success": False, "error": "Missing API Key"}), 401
-        
     is_valid, msg = is_key_valid(api_key, "tg2num")
     if not is_valid: return jsonify({"success": False, "error": msg}), 403
 
@@ -237,12 +249,11 @@ def proxy_tg2num():
     if not query: return jsonify({"success": False, "error": "Missing 'query' parameter"}), 400
     if not TARGET_TG2NUM: return jsonify({"success": False, "error": "Server config error."}), 500
 
-    target_url = f"{TARGET_TG2NUM}{query}"
     try:
-        parsed = _fetch_with_fallback(target_url)
+        parsed = _fetch_with_fallback(f"{TARGET_TG2NUM}{query}")
         return jsonify(_brand_response(parsed))
     except Exception as e:
-        return jsonify({"success": False, "error": "Target API is down or blocking requests.", "debug": str(e)}), 504
+        return jsonify({"success": False, "error": "Upstream unreachable.", "debug": str(e)}), 504
 
 if __name__ == '__main__':
     port = int(os.environ.get("PORT", 10000))
