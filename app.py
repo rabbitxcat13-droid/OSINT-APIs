@@ -8,6 +8,13 @@ from flask import Flask, request, jsonify, render_template
 import httpx
 import cloudscraper
 
+# Try importing the dedicated InfinityFree bypass module
+try:
+    from infinityfree import Bypasse
+    HAS_INFINITYFREE = True
+except ImportError:
+    HAS_INFINITYFREE = False
+
 app = Flask(__name__)
 
 # ============================================================
@@ -65,6 +72,7 @@ def is_key_valid(key, requested_api):
         conn.close()
         return False, "API Key is disabled by Admin", None
         
+    # Return custom expired flag and details
     if datetime.now() > expires_at:
         conn.close()
         return False, "expired", {"expires_at": expires_at.strftime("%Y-%m-%d %H:%M:%S")}
@@ -77,13 +85,16 @@ def is_key_valid(key, requested_api):
         conn.close()
         return False, f"This key is not valid for {requested_api}", None
 
+    # Update usage count
     c.execute("UPDATE keys SET calls_used = calls_used + 1 WHERE key=?", (key,))
     conn.commit()
     
+    # Fetch updated calls_used to show exact current usage
     c.execute("SELECT calls_used FROM keys WHERE key=?", (key,))
     new_calls_used = c.fetchone()[0]
     conn.close()
     
+    # Prepare key_info dictionary for response
     key_details = {
         "Key": key,
         "used": new_calls_used,
@@ -91,6 +102,7 @@ def is_key_valid(key, requested_api):
         "remaining": call_limit - new_calls_used,
         "expires": expires_at.strftime("%Y-%m-%d %H:%M:%S")
     }
+    
     return True, "Valid", key_details
 
 # ============================================================
@@ -191,18 +203,22 @@ def admin_action():
 def _brand_response(data: dict, key_details: dict = None) -> dict:
     if not isinstance(data, dict): data = {}
     
+    # 1. Force our branding
     data["owner"] = YOUR_OWNER
     data["powered_by"] = YOUR_POWERED_BY
     data["powered_by_store"] = YOUR_POWERED_BY_URL
     
+    # 2. Remove target API junk & credits
     junk_keys = (
         "key_info", "key", "Key", "api_key", "expires", "limit", 
         "remaining", "used", "credits", "credit", "developer", 
         "response_ms", "status"
     )
+    
     for junk_key in junk_keys:
         data.pop(junk_key, None)
         
+    # 3. Add our own Key Info
     if key_details:
         data["key_info"] = key_details
         
@@ -212,52 +228,38 @@ def _brand_response(data: dict, key_details: dict = None) -> dict:
 
 def _fetch_with_fallback(target_url: str):
     error_log = []
-    
-    # Strategy 1: Cloudscraper
     try:
         scraper = cloudscraper.create_scraper(enable_stealth=True, auto_refresh_on_403=True)
-        response = scraper.get(target_url, timeout=15, verify=False)
-        if response.status_code == 200 and "<html" not in response.text.lower():
+        response = scraper.get(target_url, timeout=20, verify=False)
+        if response.status_code == 200:
             return response.json()
         else:
-            error_log.append("Cloudscraper failed")
-    except Exception:
-        error_log.append("Cloudscraper Error")
+            error_log.append(f"Cloudscraper failed {response.status_code}")
+    except Exception as e:
+        error_log.append(f"Cloudscraper Error: {str(e)}")
 
-    # Strategy 2: Codetabs Proxy
-    try:
-        proxy_url = f"https://api.codetabs.com/v1/proxy?quest={target_url}"
-        response = httpx.get(proxy_url, timeout=15, verify=False)
-        if response.status_code == 200 and "<html" not in response.text.lower():
-            return response.json()
-        else:
-            error_log.append("Codetabs failed")
-    except Exception:
-        error_log.append("Codetabs Error")
+    if HAS_INFINITYFREE:
+        try:
+            response = Bypasse.get(target_url)
+            if response.status_code == 200 and "<html" not in response.text.lower():
+                return response.json()
+        except Exception as e:
+            error_log.append(f"InfinityFree Error: {str(e)}")
 
-    # Strategy 3: AllOrigins Proxy
-    try:
-        proxy_url = f"https://api.allorigins.win/raw?url={target_url}"
-        response = httpx.get(proxy_url, timeout=15, verify=False)
-        if response.status_code == 200 and "<html" not in response.text.lower():
-            return response.json()
-        else:
-            error_log.append("AllOrigins failed")
-    except Exception:
-        error_log.append("AllOrigins Error")
-
-    # Strategy 4: Jina.ai Reader
     try:
         jina_url = f"https://r.jina.ai/{target_url}"
-        response = httpx.get(jina_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15, verify=False)
+        response = httpx.get(jina_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20, verify=False)
         if response.status_code == 200:
             match = re.search(r'\{.*\}', response.text, re.DOTALL)
             if match: return json.loads(match.group(0))
-    except Exception:
-        error_log.append("Jina Error")
+    except Exception as e:
+        error_log.append(f"Jina Error: {str(e)}")
 
     raise Exception(" | ".join(error_log))
 
+# ============================================================
+# ENDPOINT 1: Num2Info
+# ============================================================
 @app.route('/api/num2info', methods=['GET'])
 def proxy_num2info():
     api_key = request.args.get('key')
@@ -265,6 +267,7 @@ def proxy_num2info():
     
     is_valid, msg, key_details = is_key_valid(api_key, "num2info")
     
+    # Custom Expired Response
     if not is_valid and msg == "expired":
         return jsonify({
             "success": False,
@@ -284,10 +287,24 @@ def proxy_num2info():
 
     try:
         parsed = _fetch_with_fallback(f"{TARGET_NUM2INFO}{num}")
+        
+        # Check if Data is Empty (No Data Found)
+        if not parsed or parsed.get("status") is False or (isinstance(parsed.get("phone"), list) and len(parsed.get("phone")) == 0) or parsed.get("success") is False:
+            return jsonify({
+                "success": False,
+                "error": "No Data Found",
+                "owner": YOUR_OWNER,
+                "powered_by": YOUR_POWERED_BY,
+                "message": "The requested data could not be found."
+            }), 404
+            
         return jsonify(_brand_response(parsed, key_details))
     except Exception as e:
         return jsonify({"success": False, "error": "Upstream unreachable.", "debug": str(e)}), 504
 
+# ============================================================
+# ENDPOINT 2: TG2Num
+# ============================================================
 @app.route('/api/tg2num', methods=['GET'])
 def proxy_tg2num():
     api_key = request.args.get('key')
@@ -295,6 +312,7 @@ def proxy_tg2num():
     
     is_valid, msg, key_details = is_key_valid(api_key, "tg2num")
     
+    # Custom Expired Response
     if not is_valid and msg == "expired":
         return jsonify({
             "success": False,
@@ -314,6 +332,17 @@ def proxy_tg2num():
 
     try:
         parsed = _fetch_with_fallback(f"{TARGET_TG2NUM}{query}")
+        
+        # Check if Data is Empty (No Data Found)
+        if not parsed or parsed.get("status") is False or parsed.get("success") is False or "error" in parsed:
+            return jsonify({
+                "success": False,
+                "error": "No Data Found",
+                "owner": YOUR_OWNER,
+                "powered_by": YOUR_POWERED_BY,
+                "message": "The requested data could not be found."
+            }), 404
+            
         return jsonify(_brand_response(parsed, key_details))
     except Exception as e:
         return jsonify({"success": False, "error": "Upstream unreachable.", "debug": str(e)}), 504
