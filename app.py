@@ -74,7 +74,8 @@ def is_key_valid(key, requested_api):
         
     if datetime.now() > expires_at:
         conn.close()
-        return False, "API Key Expired", None
+        # Return custom expired flag and details
+        return False, "expired", {"expires_at": expires_at.strftime("%Y-%m-%d %H:%M:%S")}
         
     if calls_used >= call_limit:
         conn.close()
@@ -88,12 +89,10 @@ def is_key_valid(key, requested_api):
     c.execute("UPDATE keys SET calls_used = calls_used + 1 WHERE key=?", (key,))
     conn.commit()
     
-    # Fetch updated calls_used to show exact current usage
     c.execute("SELECT calls_used FROM keys WHERE key=?", (key,))
     new_calls_used = c.fetchone()[0]
     conn.close()
     
-    # Prepare key_info dictionary for response
     key_details = {
         "Key": key,
         "used": new_calls_used,
@@ -202,12 +201,10 @@ def admin_action():
 def _brand_response(data: dict, key_details: dict = None) -> dict:
     if not isinstance(data, dict): data = {}
     
-    # 1. Force our branding
     data["owner"] = YOUR_OWNER
     data["powered_by"] = YOUR_POWERED_BY
     data["powered_by_store"] = YOUR_POWERED_BY_URL
     
-    # 2. Remove target API junk & credits (just in case they send it)
     junk_keys = (
         "key_info", "key", "Key", "api_key", "expires", "limit", 
         "remaining", "used", "credits", "credit", "developer", 
@@ -217,7 +214,6 @@ def _brand_response(data: dict, key_details: dict = None) -> dict:
     for junk_key in junk_keys:
         data.pop(junk_key, None)
         
-    # 3. Add our own Key Info
     if key_details:
         data["key_info"] = key_details
         
@@ -227,16 +223,19 @@ def _brand_response(data: dict, key_details: dict = None) -> dict:
 
 def _fetch_with_fallback(target_url: str):
     error_log = []
+    
+    # Strategy 1: Cloudscraper (With verify=False for InfinityFree SSL issues)
     try:
         scraper = cloudscraper.create_scraper(enable_stealth=True, auto_refresh_on_403=True)
-        response = scraper.get(target_url, timeout=20)
-        if response.status_code == 200:
+        response = scraper.get(target_url, timeout=25, verify=False)
+        if response.status_code == 200 and "<html" not in response.text.lower():
             return response.json()
         else:
-            error_log.append(f"Cloudscraper failed {response.status_code}")
+            error_log.append(f"Cloudscraper failed with status {response.status_code}")
     except Exception as e:
         error_log.append(f"Cloudscraper Error: {str(e)}")
 
+    # Strategy 2: InfinityFree Bypass Module
     if HAS_INFINITYFREE:
         try:
             response = Bypasse.get(target_url)
@@ -245,9 +244,10 @@ def _fetch_with_fallback(target_url: str):
         except Exception as e:
             error_log.append(f"InfinityFree Error: {str(e)}")
 
+    # Strategy 3: Jina.ai Reader (Most reliable for InfinityFree)
     try:
         jina_url = f"https://r.jina.ai/{target_url}"
-        response = httpx.get(jina_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+        response = httpx.get(jina_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=25, verify=False)
         if response.status_code == 200:
             match = re.search(r'\{.*\}', response.text, re.DOTALL)
             if match: return json.loads(match.group(0))
@@ -256,12 +256,28 @@ def _fetch_with_fallback(target_url: str):
 
     raise Exception(" | ".join(error_log))
 
+# ============================================================
+# ENDPOINT 1: Num2Info
+# ============================================================
 @app.route('/api/num2info', methods=['GET'])
 def proxy_num2info():
     api_key = request.args.get('key')
     if not api_key: return jsonify({"success": False, "error": "Missing API Key"}), 401
     
     is_valid, msg, key_details = is_key_valid(api_key, "num2info")
+    
+    # Custom Expired Response
+    if not is_valid and msg == "expired":
+        return jsonify({
+            "success": False,
+            "error": "Your API key has expired.",
+            "expired_on": key_details.get("expires_at"),
+            "owner": YOUR_OWNER,
+            "powered_by": YOUR_POWERED_BY,
+            "message": "DM to purchase paid API",
+            "buy": YOUR_POWERED_BY_URL
+        }), 403
+        
     if not is_valid: return jsonify({"success": False, "error": msg}), 403
 
     num = request.args.get('num')
@@ -274,7 +290,43 @@ def proxy_num2info():
     except Exception as e:
         return jsonify({"success": False, "error": "Upstream unreachable.", "debug": str(e)}), 504
 
+# ============================================================
+# ENDPOINT 2: TG2Num
+# ============================================================
 @app.route('/api/tg2num', methods=['GET'])
+def proxy_tg2num():
+    api_key = request.args.get('key')
+    if not api_key: return jsonify({"success": False, "error": "Missing API Key"}), 401
+    
+    is_valid, msg, key_details = is_key_valid(api_key, "tg2num")
+    
+    # Custom Expired Response
+    if not is_valid and msg == "expired":
+        return jsonify({
+            "success": False,
+            "error": "Your API key has expired.",
+            "expired_on": key_details.get("expires_at"),
+            "owner": YOUR_OWNER,
+            "powered_by": YOUR_POWERED_BY,
+            "message": "DM to purchase paid API",
+            "buy": YOUR_POWERED_BY_URL
+        }), 403
+        
+    if not is_valid: return jsonify({"success": False, "error": msg}), 403
+
+    query = request.args.get('query')
+    if not query: return jsonify({"success": False, "error": "Missing 'query' parameter"}), 400
+    if not TARGET_TG2NUM: return jsonify({"success": False, "error": "Server config error."}), 500
+
+    try:
+        parsed = _fetch_with_fallback(f"{TARGET_TG2NUM}{query}")
+        return jsonify(_brand_response(parsed, key_details))
+    except Exception as e:
+        return jsonify({"success": False, "error": "Upstream unreachable.", "debug": str(e)}), 504
+
+if __name__ == '__main__':
+    port = int(os.environ.get("PORT", 10000))
+    app.run(host='0.0.0.0', port=port)pp.route('/api/tg2num', methods=['GET'])
 def proxy_tg2num():
     api_key = request.args.get('key')
     if not api_key: return jsonify({"success": False, "error": "Missing API Key"}), 401
