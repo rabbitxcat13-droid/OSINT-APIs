@@ -227,17 +227,19 @@
             });
         }
 
-        // Copy functionality
+        // Safe Copy Function
         function copyToClipboard(text, btnElement) {
             navigator.clipboard.writeText(text).then(() => {
                 const icon = btnElement.querySelector('i');
                 const originalClass = icon.className;
                 icon.className = 'fa-solid fa-check text-green-500';
                 setTimeout(() => { icon.className = originalClass; }, 2000);
+            }).catch(err => {
+                alert("Failed to copy text: " + err);
             });
         }
 
-        // Key Generation Logic
+        // Key Generation Logic (Safe DOM Method)
         async function generateKey() {
             const label = document.getElementById('genLabel').value || 'My Key';
             const custom_key = document.getElementById('genCustomKey').value.trim();
@@ -257,6 +259,7 @@
 
             btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Generating...';
             btn.disabled = true;
+            outputBox.classList.add('hidden'); // Hide old result while generating
 
             try {
                 const res = await fetch('/api/generate', {
@@ -264,436 +267,56 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ label, custom_key, api_type, days, limit, admin_password })
                 });
+                
                 const data = await res.json();
                 
                 if (data.success) {
                     outputBox.classList.remove('hidden');
                     container.innerHTML = ''; // Clear old results
                     
-                    const host = window.location.origin; // Gets your render URL automatically
+                    const host = window.location.origin; 
                     const key = data.api_key;
 
-                    // Auto fill tester
-                    document.getElementById('testApiKey').value = key;
+                    // Auto fill tester input
+                    const testInput = document.getElementById('testApiKey');
+                    if (testInput) testInput.value = key;
 
-                    // Function to create a URL box
+                    // Function to create a URL box dynamically
                     const createUrlBox = (title, url) => {
-                        return `
-                            <div>
-                                <p class="text-xs text-gray-400 mb-1">${title}</p>
-                                <div class="flex justify-between items-center bg-black p-3 rounded border border-white/10">
-                                    <code class="text-green-400 text-xs truncate pr-2">${url}</code>
-                                    <button onclick="copyToClipboard('${url}', this)" class="text-gray-400 hover:text-white transition-colors">
-                                        <i class="fa-regular fa-copy"></i>
-                                    </button>
-                                </div>
+                        const div = document.createElement('div');
+                        div.innerHTML = `
+                            <p class="text-xs text-gray-400 mb-1">${title}</p>
+                            <div class="flex justify-between items-center bg-black p-3 rounded border border-white/10">
+                                <code class="text-green-400 text-xs truncate pr-2">${url}</code>
+                                <button class="copy-btn text-gray-400 hover:text-white transition-colors">
+                                    <i class="fa-regular fa-copy"></i>
+                                </button>
                             </div>
                         `;
+                        // Attach click event listener safely
+                        const btnEl = div.querySelector('.copy-btn');
+                        btnEl.onclick = function() { copyToClipboard(url, this); };
+                        return div;
                     };
 
-                    // Generate full URLs based on selected API type
+                    // Generate full URLs based on selection
                     if (api_type === 'num2info' || api_type === 'both') {
                         const numUrl = `${host}/api/num2info?key=${key}&num=123456789`;
-                        container.innerHTML += createUrlBox('Num2Info Endpoint', numUrl);
+                        container.appendChild(createUrlBox('Num2Info Endpoint', numUrl));
                     }
                     
                     if (api_type === 'tg2num' || api_type === 'both') {
                         const tgUrl = `${host}/api/tg2num?key=${key}&query=1234567890`;
-                        container.innerHTML += createUrlBox('TG2Num Endpoint', tgUrl);
+                        container.appendChild(createUrlBox('TG2Num Endpoint', tgUrl));
                     }
 
                 } else {
-                    alert("Error: " + data.error);
+                    alert("Error: " + (data.error || "Unknown Error"));
                 }
             } catch (e) {
-                alert("Network Error or Server Down!");
-            } finally {
-                btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Generate Key';
-                btn.disabled = false;
-            }
-        }
-
-        // Tester Logic
-        async function runTest() {
-            const key = document.getElementById('testApiKey').value.trim();
-            const endpoint = document.getElementById('endpointSelect').value;
-            const inputVal = document.getElementById('queryInput').value.trim();
-            const output = document.getElementById('terminalOutput');
-            const btn = document.getElementById('testBtn');
-            const btnIcon = document.getElementById('testBtnIcon');
-            const btnText = document.getElementById('testBtnText');
-
-            if (!key || !inputVal) {
-                output.innerHTML = '<span class="text-red-400">// Error: API Key and Parameter are required.</span>';
-                return;
-            }
-
-            btn.disabled = true;
-            btn.classList.add('opacity-75', 'cursor-not-allowed');
-            btnIcon.className = 'fa-solid fa-spinner fa-spin';
-            btnText.innerText = 'Testing...';
-            output.innerHTML = '<span class="text-gray-500">// Fetching...</span>';
-
-            const paramName = endpoint === 'num2info' ? 'num' : 'query';
-            const url = `/api/${endpoint}?key=${encodeURIComponent(key)}&${par-10">
-                <h2 class="text-3xl font-bold text-white mb-4">Live API Tester</h2>
-                <p class="text-gray-400">Paste your API key and test the endpoints.</p>
-            </div>
-
-            <div class="glass-card rounded-2xl p-1 overflow-hidden shadow-2xl">
-                <div class="bg-[#121214] p-6 border-b border-white/5 flex flex-col md:flex-row gap-4 items-end">
-                    <div class="flex-1 w-full">
-                        <label class="block text-xs font-medium text-gray-400 mb-2 uppercase tracking-wider">API Key</label>
-                        <input type="text" id="testApiKey" placeholder="osint_xxxxx" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500 font-mono text-sm">
-                    </div>
-                    <div class="flex-1 w-full">
-                        <label class="block text-xs font-medium text-gray-400 mb-2 uppercase tracking-wider">Endpoint</label>
-                        <select id="endpointSelect" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500 transition-colors appearance-none">
-                            <option value="num2info">Num2Info (Mobile Number)</option>
-                            <option value="tg2num">TG2Num (Telegram Query)</option>
-                        </select>
-                    </div>
-                    <div class="flex-1 w-full">
-                        <label class="block text-xs font-medium text-gray-400 mb-2 uppercase tracking-wider">Parameter</label>
-                        <input type="text" id="queryInput" placeholder="123456789" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500 transition-colors font-mono">
-                    </div>
-                    <button onclick="runTest()" id="testBtn" class="w-full md:w-auto px-8 py-3 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-semibold transition-all flex items-center justify-center gap-2 h-[50px]">
-                        <i class="fa-solid fa-play" id="testBtnIcon"></i> <span id="testBtnText">Send</span>
-                    </button>
-                </div>
-
-                <div class="bg-[#0a0a0c] p-6 relative">
-                    <div class="flex items-center gap-2 mb-4">
-                        <div class="w-3 h-3 rounded-full bg-red-500/80"></div>
-                        <div class="w-3 h-3 rounded-full bg-yellow-500/80"></div>
-                        <div class="w-3 h-3 rounded-full bg-green-500/80"></div>
-                        <span class="ml-2 text-xs font-mono text-gray-500">Response Output</span>
-                    </div>
-                    <pre class="terminal-scroll overflow-auto max-h-[400px] text-sm font-mono text-green-400"><code id="terminalOutput">// Waiting for request...</code></pre>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- DOCS SECTION -->
-    <section id="docs" class="py-24 px-6 relative z-10">
-        <div class="max-w-5xl mx-auto">
-            <div class="text-center mb-12">
-                <h2 class="text-3xl font-bold text-white mb-4">API Documentation</h2>
-                <p class="text-gray-400">Direct endpoints. Requires API Key.</p>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
-                
-                <div class="glass-card rounded-xl p-6 group hover:border-brand-500/50 transition-colors duration-300">
-                    <div class="flex items-center gap-3 mb-4">
-                        <div class="p-3 bg-brand-500/10 rounded-lg text-brand-400 group-hover:scale-110 transition-transform">
-                            <i class="fa-solid fa-mobile-screen text-2xl"></i>
-                        </div>
-                        <div>
-                            <h3 class="text-xl font-bold text-white">Num2Info</h3>
-                            <p class="text-xs text-gray-400 font-mono">GET /api/num2info</p>
-                        </div>
-                    </div>
-                    <p class="text-sm text-gray-400 mb-6">Fetches mobile number details, carrier, and location information.</p>
-                    
-                    <div class="bg-black/50 border border-white/10 rounded-lg p-3 font-mono text-xs text-brand-300 flex justify-between items-center">
-                        <span class="truncate pr-4">{{ request.host_url }}api/num2info?key=YOUR_KEY&num=123456789</span>
-                        <button onclick="copyToClipboard('{{ request.host_url }}api/num2info?key=YOUR_KEY&num=123456789', this)" class="text-gray-400 hover:text-white transition-colors p-2" title="Copy URL">
-                            <i class="fa-regular fa-copy"></i>
-                        </button>
-                    </div>
-                </div>
-
-                <div class="glass-card rounded-xl p-6 group hover:border-accent-500/50 transition-colors duration-300">
-                    <div class="flex items-center gap-3 mb-4">
-                        <div class="p-3 bg-accent-500/10 rounded-lg text-accent-400 group-hover:scale-110 transition-transform">
-                            <i class="fa-brands fa-telegram text-2xl"></i>
-                        </div>
-                        <div>
-                            <h3 class="text-xl font-bold text-white">TG2Num</h3>
-                            <p class="text-xs text-gray-400 font-mono">GET /api/tg2num</p>
-                        </div>
-                    </div>
-                    <p class="text-sm text-gray-400 mb-6">Resolves Telegram user IDs and metadata from 10-digit phone numbers.</p>
-                    
-                    <div class="bg-black/50 border border-white/10 rounded-lg p-3 font-mono text-xs text-accent-300 flex justify-between items-center">
-                        <span class="truncate pr-4">{{ request.host_url }}api/tg2num?key=YOUR_KEY&query=1234567890</span>
-                        <button onclick="copyToClipboard('{{ request.host_url }}api/tg2num?key=YOUR_KEY&query=1234567890', this)" class="text-gray-400 hover:text-white transition-colors p-2" title="Copy URL">
-                            <i class="fa-regular fa-copy"></i>
-                        </button>
-                    </div>
-                </div>
-
-            </div>
-        </div>
-    </section>
-
-    <footer class="border-t border-white/10 py-10 relative z-10 bg-[#050505]/80 backdrop-blur-md">
-        <div class="max-w-7xl mx-auto px-6 flex flex-col md:flex-row justify-between items-center gap-6">
-            <div class="flex items-center gap-4">
-                <span class="text-sm text-gray-400">© 2026 <strong class="text-white">{{ owner }}</strong>. All rights reserved.</span>
-            </div>
-            <div class="flex items-center gap-6 text-sm text-gray-400">
-                <span>Powered by <strong class="text-white">{{ powered_by }}</strong></span>
-                <span class="px-2 py-1 bg-white/5 rounded border border-white/10 text-xs font-mono text-brand-400">v69</span>
-            </div>
-        </div>
-    </footer>
-
-    <script src="https://cdn.jsdelivr.net/npm/typed.js@2.0.12"></script>
-    <script src="https://cdn.jsdelivr.net/npm/tsparticles@2.12.0/tsparticles.bundle.min.js"></script>
-
-    <script>
-        // Safe initialization for Typed.js (to avoid blank page if CDN fails)
-        if (typeof Typed !== 'undefined') {
-            new Typed('#typed-text', {
-                strings: [
-                    'Bypassing WAFs seamlessly.',
-                    'High-Speed OSINT Proxy.',
-                    'Clean & Reliable JSON.',
-                    'Secured by InfinityFree & Jina.'
-                ],
-                typeSpeed: 40,
-                backSpeed: 20,
-                backDelay: 2000,
-                loop: true
-            });
-        }
-
-        // Safe initialization for TSParticles
-        if (typeof tsParticles !== 'undefined') {
-            tsParticles.load("tsparticles", {
-                fpsLimit: 60,
-                interactivity: {
-                    events: { onHover: { enable: true, mode: "grab" }, resize: true },
-                    modes: { grab: { distance: 150, links: { opacity: 0.4 } } }
-                },
-                particles: {
-                    color: { value: ["#6366f1", "#a855f7"] },
-                    links: { color: "#6366f1", distance: 150, enable: true, opacity: 0.15, width: 1 },
-                    move: { direction: "none", enable: true, outModes: { default: "bounce" }, random: false, speed: 1.2, straight: false },
-                    number: { density: { enable: true, area: 800 }, value: 80 },
-                    opacity: { value: 0.5 },
-                    shape: { type: "circle" },
-                    size: { value: { min: 1, max: 3 } }
-                },
-                detectRetina: true
-            });
-        }
-
-        // Copy functionality
-        function copyToClipboard(text, btnElement) {
-            navigator.clipboard.writeText(text).then(() => {
-                const icon = btnElement.querySelector('i');
-                icon.className = 'fa-solid fa-check text-green-500';
-                setTimeout(() => { icon.className = 'fa-regular fa-copy'; }, 2000);
-            });
-        }
-
-        // Key Generation
-        async function generateKey() {
-            const label = document.getElementById('genLabel').value || 'My Key';
-            const api_type = document.getElementById('genApiType').value;
-            const days = document.getElementById('genDays').value;
-            const limit = document.getElementById('genLimit').value;
-            const admin_password = document.getElementById('genPassword').value;
-            const btn = document.getElementById('genBtn');
-            const outputBox = document.getElementById('keyResultBox');
-
-            if (!admin_password) {
-                alert("Please enter Admin Password!");
-                return;
- class="py-24 px-6 relative z-10">
-        <div class="max-w-4xl mx-auto" data-aos="fade-up">
-            <div class="text-center mb-10">
-                <h2 class="text-3xl font-bold text-white mb-4">Live API Tester</h2>
-                <p class="text-gray-400">Paste your API key and test the endpoints.</p>
-            </div>
-
-            <div class="glass-card rounded-2xl p-1 overflow-hidden shadow-2xl">
-                <div class="bg-[#121214] p-6 border-b border-white/5 flex flex-col md:flex-row gap-4 items-end">
-                    <div class="flex-1 w-full">
-                        <label class="block text-xs font-medium text-gray-400 mb-2 uppercase tracking-wider">API Key</label>
-                        <input type="text" id="testApiKey" placeholder="osint_xxxxx" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500 font-mono text-sm">
-                    </div>
-                    <div class="flex-1 w-full">
-                        <label class="block text-xs font-medium text-gray-400 mb-2 uppercase tracking-wider">Endpoint</label>
-                        <select id="endpointSelect" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500 transition-colors appearance-none">
-                            <option value="num2info">Num2Info (Mobile Number)</option>
-                            <option value="tg2num">TG2Num (Telegram Query)</option>
-                        </select>
-                    </div>
-                    <div class="flex-1 w-full">
-                        <label class="block text-xs font-medium text-gray-400 mb-2 uppercase tracking-wider">Parameter</label>
-                        <input type="text" id="queryInput" placeholder="123456789" class="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-brand-500 transition-colors font-mono">
-                    </div>
-                    <button onclick="runTest()" id="testBtn" class="w-full md:w-auto px-8 py-3 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-semibold transition-all flex items-center justify-center gap-2 h-[50px]">
-                        <i class="fa-solid fa-play" id="testBtnIcon"></i> <span id="testBtnText">Send</span>
-                    </button>
-                </div>
-
-                <div class="bg-[#0a0a0c] p-6 relative">
-                    <div class="flex items-center gap-2 mb-4">
-                        <div class="w-3 h-3 rounded-full bg-red-500/80"></div>
-                        <div class="w-3 h-3 rounded-full bg-yellow-500/80"></div>
-                        <div class="w-3 h-3 rounded-full bg-green-500/80"></div>
-                        <span class="ml-2 text-xs font-mono text-gray-500">Response Output</span>
-                    </div>
-                    <pre class="terminal-scroll overflow-auto max-h-[400px] text-sm font-mono text-green-400"><code id="terminalOutput">// Waiting for request...</code></pre>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- DOCS SECTION -->
-    <section id="docs" class="py-24 px-6 relative z-10">
-        <div class="max-w-5xl mx-auto">
-            <div class="text-center mb-12" data-aos="fade-up">
-                <h2 class="text-3xl font-bold text-white mb-4">API Documentation</h2>
-                <p class="text-gray-400">Direct endpoints. Requires API Key.</p>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
-                
-                <div class="glass-card rounded-xl p-6 group hover:border-brand-500/50 transition-colors duration-300" data-aos="fade-right">
-                    <div class="flex items-center gap-3 mb-4">
-                        <div class="p-3 bg-brand-500/10 rounded-lg text-brand-400 group-hover:scale-110 transition-transform">
-                            <i class="fa-solid fa-mobile-screen text-2xl"></i>
-                        </div>
-                        <div>
-                            <h3 class="text-xl font-bold text-white">Num2Info</h3>
-                            <p class="text-xs text-gray-400 font-mono">GET /api/num2info</p>
-                        </div>
-                    </div>
-                    <p class="text-sm text-gray-400 mb-6">Fetches mobile number details, carrier, and location information.</p>
-                    
-                    <div class="bg-black/50 border border-white/10 rounded-lg p-3 font-mono text-xs text-brand-300 flex justify-between items-center">
-                        <span class="truncate pr-4">{{ request.host_url }}api/num2info?key=YOUR_KEY&num=123456789</span>
-                        <button onclick="copyToClipboard('{{ request.host_url }}api/num2info?key=YOUR_KEY&num=123456789', this)" class="text-gray-400 hover:text-white transition-colors p-2" title="Copy URL">
-                            <i class="fa-regular fa-copy"></i>
-                        </button>
-                    </div>
-                </div>
-
-                <div class="glass-card rounded-xl p-6 group hover:border-accent-500/50 transition-colors duration-300" data-aos="fade-left">
-                    <div class="flex items-center gap-3 mb-4">
-                        <div class="p-3 bg-accent-500/10 rounded-lg text-accent-400 group-hover:scale-110 transition-transform">
-                            <i class="fa-brands fa-telegram text-2xl"></i>
-                        </div>
-                        <div>
-                            <h3 class="text-xl font-bold text-white">TG2Num</h3>
-                            <p class="text-xs text-gray-400 font-mono">GET /api/tg2num</p>
-                        </div>
-                    </div>
-                    <p class="text-sm text-gray-400 mb-6">Resolves Telegram user IDs and metadata from 10-digit phone numbers.</p>
-                    
-                    <div class="bg-black/50 border border-white/10 rounded-lg p-3 font-mono text-xs text-accent-300 flex justify-between items-center">
-                        <span class="truncate pr-4">{{ request.host_url }}api/tg2num?key=YOUR_KEY&query=1234567890</span>
-                        <button onclick="copyToClipboard('{{ request.host_url }}api/tg2num?key=YOUR_KEY&query=1234567890', this)" class="text-gray-400 hover:text-white transition-colors p-2" title="Copy URL">
-                            <i class="fa-regular fa-copy"></i>
-                        </button>
-                    </div>
-                </div>
-
-            </div>
-        </div>
-    </section>
-
-    <footer class="border-t border-white/10 py-10 relative z-10 bg-[#050505]/80 backdrop-blur-md">
-        <div class="max-w-7xl mx-auto px-6 flex flex-col md:flex-row justify-between items-center gap-6">
-            <div class="flex items-center gap-4">
-                <span class="text-sm text-gray-400">© 2026 <strong class="text-white">{{ owner }}</strong>. All rights reserved.</span>
-            </div>
-            <div class="flex items-center gap-6 text-sm text-gray-400">
-                <span>Powered by <strong class="text-white">{{ powered_by }}</strong></span>
-                <span class="px-2 py-1 bg-white/5 rounded border border-white/10 text-xs font-mono text-brand-400">v69</span>
-            </div>
-        </div>
-    </footer>
-
-    <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/typed.js@2.0.12"></script>
-    <script src="https://cdn.jsdelivr.net/npm/tsparticles@2.12.0/tsparticles.bundle.min.js"></script>
-
-    <script>
-        AOS.init({ once: true, offset: 50 });
-
-        new Typed('#typed-text', {
-            strings: [
-                'Bypassing WAFs seamlessly.',
-                'High-Speed OSINT Proxy.',
-                'Clean & Reliable JSON.',
-                'Secured by InfinityFree & Jina.'
-            ],
-            typeSpeed: 40,
-            backSpeed: 20,
-            backDelay: 2000,
-            loop: true
-        });
-
-        tsParticles.load("tsparticles", {
-            fpsLimit: 60,
-            interactivity: {
-                events: { onHover: { enable: true, mode: "grab" }, resize: true },
-                modes: { grab: { distance: 150, links: { opacity: 0.4 } } }
-            },
-            particles: {
-                color: { value: ["#6366f1", "#a855f7"] },
-                links: { color: "#6366f1", distance: 150, enable: true, opacity: 0.15, width: 1 },
-                move: { direction: "none", enable: true, outModes: { default: "bounce" }, random: false, speed: 1.2, straight: false },
-                number: { density: { enable: true, area: 800 }, value: 80 },
-                opacity: { value: 0.5 },
-                shape: { type: "circle" },
-                size: { value: { min: 1, max: 3 } }
-            },
-            detectRetina: true
-        });
-
-        // Copy functionality
-        function copyToClipboard(text, btnElement) {
-            navigator.clipboard.writeText(text).then(() => {
-                const icon = btnElement.querySelector('i');
-                icon.className = 'fa-solid fa-check text-green-500';
-                setTimeout(() => { icon.className = 'fa-regular fa-copy'; }, 2000);
-            });
-        }
-
-        // Key Generation
-        async function generateKey() {
-            const label = document.getElementById('genLabel').value || 'My Key';
-            const api_type = document.getElementById('genApiType').value;
-            const days = document.getElementById('genDays').value;
-            const limit = document.getElementById('genLimit').value;
-            const admin_password = document.getElementById('genPassword').value;
-            const btn = document.getElementById('genBtn');
-            const outputBox = document.getElementById('keyResultBox');
-
-            if (!admin_password) {
-                alert("Please enter Admin Password!");
-                return;
-            }
-
-            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Generating...';
-            btn.disabled = true;
-
-            try {
-                const res = await fetch('/api/generate', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ label, api_type, days, limit, admin_password })
-                });
-                const data = await res.json();
-                
-                if (data.success) {
-                    outputBox.classList.remove('hidden');
-                    document.getElementById('generatedKeyText').innerText = data.api_key;
-                    document.getElementById('testApiKey').value = data.api_key; // Auto fill tester
-                } else {
-                    alert("Error: " + data.error);
-                }
-            } catch (e) {
-                alert("Network Error or Server Down!");
+                console.error(e);
+                // Detailed error message
+                alert("Error: " + e.message);
             } finally {
                 btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Generate Key';
                 btn.disabled = false;
