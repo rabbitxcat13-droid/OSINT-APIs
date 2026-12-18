@@ -8,13 +8,6 @@ from flask import Flask, request, jsonify, render_template
 import httpx
 import cloudscraper
 
-# Try importing the dedicated InfinityFree bypass module
-try:
-    from infinityfree import Bypasse
-    HAS_INFINITYFREE = True
-except ImportError:
-    HAS_INFINITYFREE = False
-
 app = Flask(__name__)
 
 # ============================================================
@@ -29,14 +22,13 @@ YOUR_POWERED_BY_URL = "https://t.me/zeshannn"
 # ============================================================
 TARGET_NUM2INFO = os.environ.get("TARGET_NUM2INFO")
 TARGET_TG2NUM   = os.environ.get("TARGET_TG2NUM")
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")
+ADMIN_PASSWORD  = os.environ.get("ADMIN_PASSWORD", "admin123")
 
 # ============================================================
 # DATABASE SETUP (SQLite)
 # ============================================================
 def get_db_connection():
-    conn = sqlite3.connect('api_keys.db', check_same_thread=False)
-    return conn
+    return sqlite3.connect('api_keys.db', check_same_thread=False)
 
 def init_db():
     conn = get_db_connection()
@@ -46,7 +38,7 @@ def init_db():
     try:
         c.execute("ALTER TABLE keys ADD COLUMN status TEXT DEFAULT 'active'")
     except sqlite3.OperationalError:
-        pass 
+        pass
     conn.commit()
     conn.close()
 
@@ -57,44 +49,33 @@ def is_key_valid(key, requested_api):
     c = conn.cursor()
     c.execute("SELECT expires_at, call_limit, calls_used, api_type, status FROM keys WHERE key=?", (key,))
     row = c.fetchone()
-    
     if not row:
         conn.close()
         return False, "Invalid API Key", None
-    
+
     expires_at = datetime.fromisoformat(row[0])
-    call_limit = row[1]
-    calls_used = row[2]
-    api_type = row[3]
+    call_limit, calls_used, api_type = row[1], row[2], row[3]
     status = row[4] if row[4] else 'active'
-    
+
     if status == 'disabled':
         conn.close()
         return False, "API Key is disabled by Admin", None
-        
-    # Return custom expired flag and details
     if datetime.now() > expires_at:
         conn.close()
         return False, "expired", {"expires_at": expires_at.strftime("%Y-%m-%d %H:%M:%S")}
-        
     if calls_used >= call_limit:
         conn.close()
         return False, "Call Limit Exceeded", None
-        
     if api_type != "both" and api_type != requested_api:
         conn.close()
         return False, f"This key is not valid for {requested_api}", None
 
-    # Update usage count
     c.execute("UPDATE keys SET calls_used = calls_used + 1 WHERE key=?", (key,))
     conn.commit()
-    
-    # Fetch updated calls_used to show exact current usage
     c.execute("SELECT calls_used FROM keys WHERE key=?", (key,))
     new_calls_used = c.fetchone()[0]
     conn.close()
-    
-    # Prepare key_info dictionary for response
+
     key_details = {
         "Key": key,
         "used": new_calls_used,
@@ -102,7 +83,6 @@ def is_key_valid(key, requested_api):
         "remaining": call_limit - new_calls_used,
         "expires": expires_at.strftime("%Y-%m-%d %H:%M:%S")
     }
-    
     return True, "Valid", key_details
 
 # ============================================================
@@ -110,7 +90,8 @@ def is_key_valid(key, requested_api):
 # ============================================================
 @app.route('/', methods=['GET'])
 def landing():
-    return render_template('index.html', owner=YOUR_OWNER, powered_by=YOUR_POWERED_BY, powered_by_url=YOUR_POWERED_BY_URL)
+    return render_template('index.html', owner=YOUR_OWNER, powered_by=YOUR_POWERED_BY,
+                           powered_by_url=YOUR_POWERED_BY_URL)
 
 @app.route('/health', methods=['GET', 'HEAD'])
 def health_check():
@@ -121,25 +102,21 @@ def generate_key():
     try:
         data = request.json
         if data.get('admin_password') != ADMIN_PASSWORD:
-            return jsonify({"success": False, "error": "Unauthorized: Wrong Admin Password"}), 401
-            
+            return jsonify({"success": False, "error": "Unauthorized"}), 401
         label = data.get('label', 'My Key')
         api_type = data.get('api_type', 'both')
         days = int(data.get('days', 30))
         limit = int(data.get('limit', 1000))
-        
         custom_key = data.get('custom_key', '').strip()
         new_key = custom_key if custom_key else "osint_" + secrets.token_hex(16)
-        
         expires_at = (datetime.now() + timedelta(days=days)).isoformat()
-        
+
         conn = get_db_connection()
         c = conn.cursor()
         c.execute("INSERT INTO keys (key, label, api_type, expires_at, call_limit, calls_used, status) VALUES (?, ?, ?, ?, ?, 0, 'active')",
                   (new_key, label, api_type, expires_at, limit))
         conn.commit()
         conn.close()
-        
         return jsonify({"success": True, "api_key": new_key, "label": label, "api_type": api_type})
     except sqlite3.IntegrityError:
         return jsonify({"success": False, "error": "This custom key already exists."}), 400
@@ -152,20 +129,13 @@ def admin_get_keys():
         data = request.json
         if data.get('admin_password') != ADMIN_PASSWORD:
             return jsonify({"success": False, "error": "Unauthorized"}), 401
-            
         conn = get_db_connection()
         c = conn.cursor()
         c.execute("SELECT key, label, api_type, expires_at, call_limit, calls_used, status FROM keys ORDER BY rowid DESC")
         rows = c.fetchall()
         conn.close()
-        
-        keys = []
-        for r in rows:
-            keys.append({
-                "key": r[0], "label": r[1], "api_type": r[2], 
-                "expires_at": r[3], "call_limit": r[4], 
-                "calls_used": r[5], "status": r[6] if r[6] else 'active'
-            })
+        keys = [{"key": r[0], "label": r[1], "api_type": r[2], "expires_at": r[3],
+                 "call_limit": r[4], "calls_used": r[5], "status": r[6] if r[6] else 'active'} for r in rows]
         return jsonify({"success": True, "keys": keys})
     except Exception as e:
         return jsonify({"success": False, "error": f"Database Error: {str(e)}"}), 500
@@ -176,13 +146,9 @@ def admin_action():
         data = request.json
         if data.get('admin_password') != ADMIN_PASSWORD:
             return jsonify({"success": False, "error": "Unauthorized"}), 401
-            
-        action = data.get('action')
-        key = data.get('key')
-        
+        action, key = data.get('action'), data.get('key')
         conn = get_db_connection()
         c = conn.cursor()
-        
         if action == 'delete':
             c.execute("DELETE FROM keys WHERE key=?", (key,))
         elif action == 'toggle':
@@ -190,7 +156,6 @@ def admin_action():
         elif action == 'expire':
             yesterday = (datetime.now() - timedelta(days=1)).isoformat()
             c.execute("UPDATE keys SET expires_at=? WHERE key=?", (yesterday, key))
-            
         conn.commit()
         conn.close()
         return jsonify({"success": True})
@@ -198,62 +163,80 @@ def admin_action():
         return jsonify({"success": False, "error": str(e)}), 500
 
 # ============================================================
-# HELPERS & FETCH LOGIC
+# HELPERS
 # ============================================================
 def _brand_response(data: dict, key_details: dict = None) -> dict:
-    if not isinstance(data, dict): data = {}
-    
-    # 1. Force our branding
+    if not isinstance(data, dict):
+        data = {}
     data["owner"] = YOUR_OWNER
     data["powered_by"] = YOUR_POWERED_BY
     data["powered_by_store"] = YOUR_POWERED_BY_URL
-    
-    # 2. Remove target API junk & credits
-    junk_keys = (
-        "key_info", "key", "Key", "api_key", "expires", "limit", 
-        "remaining", "used", "credits", "credit", "developer", 
-        "response_ms", "status"
-    )
-    
+
+    # Remove target API branding/junk
+    junk_keys = ("key_info", "key", "Key", "api_key", "expires", "limit",
+                 "remaining", "used", "credits", "credit", "developer",
+                 "response_ms", "status")
     for junk_key in junk_keys:
         data.pop(junk_key, None)
-        
-    # 3. Add our own Key Info
+
     if key_details:
         data["key_info"] = key_details
-        
+
     data.setdefault("success", True)
     data.setdefault("version", "69")
     return data
 
 def _fetch_with_fallback(target_url: str):
     error_log = []
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept": "application/json, text/plain, */*",
+    }
+
+    # 1. Direct httpx (Fastest for Vercel APIs)
     try:
-        scraper = cloudscraper.create_scraper(enable_stealth=True, auto_refresh_on_403=True)
-        response = scraper.get(target_url, timeout=20, verify=False)
+        response = httpx.get(target_url, headers=headers, timeout=15, verify=False, follow_redirects=True)
         if response.status_code == 200:
-            return response.json()
-        else:
-            error_log.append(f"Cloudscraper failed {response.status_code}")
-    except Exception as e:
-        error_log.append(f"Cloudscraper Error: {str(e)}")
-
-    if HAS_INFINITYFREE:
-        try:
-            response = Bypasse.get(target_url)
-            if response.status_code == 200 and "<html" not in response.text.lower():
+            try:
                 return response.json()
-        except Exception as e:
-            error_log.append(f"InfinityFree Error: {str(e)}")
+            except ValueError:
+                error_log.append("Direct httpx: non-JSON response")
+        else:
+            error_log.append(f"Direct httpx failed: {response.status_code}")
+    except Exception as e:
+        error_log.append(f"Direct httpx error: {str(e)}")
 
+    # 2. Cloudscraper (Basic call to avoid Session.__init__ error)
+    try:
+        scraper = cloudscraper.create_scraper()
+        response = scraper.get(target_url, timeout=15, verify=False)
+        if response.status_code == 200:
+            try:
+                return response.json()
+            except ValueError:
+                error_log.append("Cloudscraper: non-JSON response")
+        else:
+            error_log.append(f"Cloudscraper failed: {response.status_code}")
+    except Exception as e:
+        error_log.append(f"Cloudscraper error: {str(e)}")
+
+    # 3. Jina fallback
     try:
         jina_url = f"https://r.jina.ai/{target_url}"
-        response = httpx.get(jina_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=20, verify=False)
+        response = httpx.get(jina_url, headers=headers, timeout=20, verify=False)
         if response.status_code == 200:
-            match = re.search(r'\{.*\}', response.text, re.DOTALL)
-            if match: return json.loads(match.group(0))
+            text = response.text.strip()
+            try:
+                return json.loads(text)
+            except json.JSONDecodeError:
+                match = re.search(r'\{.*\}', text, re.DOTALL)
+                if match:
+                    try:
+                        return json.loads(match.group(0))
+                    except json.JSONDecodeError:
+                        pass
     except Exception as e:
-        error_log.append(f"Jina Error: {str(e)}")
+        error_log.append(f"Jina error: {str(e)}")
 
     raise Exception(" | ".join(error_log))
 
@@ -263,11 +246,11 @@ def _fetch_with_fallback(target_url: str):
 @app.route('/api/num2info', methods=['GET'])
 def proxy_num2info():
     api_key = request.args.get('key')
-    if not api_key: return jsonify({"success": False, "error": "Missing API Key"}), 401
-    
+    if not api_key:
+        return jsonify({"success": False, "error": "Missing API Key"}), 401
+
     is_valid, msg, key_details = is_key_valid(api_key, "num2info")
-    
-    # Custom Expired Response
+
     if not is_valid and msg == "expired":
         return jsonify({
             "success": False,
@@ -278,18 +261,29 @@ def proxy_num2info():
             "message": "DM to purchase paid API",
             "buy": YOUR_POWERED_BY_URL
         }), 403
-        
-    if not is_valid: return jsonify({"success": False, "error": msg}), 403
+
+    if not is_valid:
+        return jsonify({"success": False, "error": msg}), 403
 
     num = request.args.get('num')
-    if not num: return jsonify({"success": False, "error": "Missing 'num' parameter"}), 400
-    if not TARGET_NUM2INFO: return jsonify({"success": False, "error": "Server config error."}), 500
+    if not num:
+        return jsonify({"success": False, "error": "Missing 'num' parameter"}), 400
+    if not TARGET_NUM2INFO:
+        return jsonify({"success": False, "error": "Server config error."}), 500
+
+    # FIX: Support {number} placeholder OR fallback to appending at end
+    if "{number}" in TARGET_NUM2INFO:
+        target_url = TARGET_NUM2INFO.replace("{number}", num)
+    else:
+        target_url = f"{TARGET_NUM2INFO}{num}"
 
     try:
-        parsed = _fetch_with_fallback(f"{TARGET_NUM2INFO}{num}")
-        
-        # Check if Data is Empty (No Data Found)
-        if not parsed or parsed.get("status") is False or (isinstance(parsed.get("phone"), list) and len(parsed.get("phone")) == 0) or parsed.get("success") is False:
+        parsed = _fetch_with_fallback(target_url)
+
+        # Check "No Data Found"
+        if not parsed or parsed.get("status") is False or \
+           (isinstance(parsed.get("phone"), list) and len(parsed.get("phone")) == 0) or \
+           parsed.get("success") is False:
             return jsonify({
                 "success": False,
                 "error": "No Data Found",
@@ -297,7 +291,7 @@ def proxy_num2info():
                 "powered_by": YOUR_POWERED_BY,
                 "message": "The requested data could not be found."
             }), 404
-            
+
         return jsonify(_brand_response(parsed, key_details))
     except Exception as e:
         return jsonify({"success": False, "error": "Upstream unreachable.", "debug": str(e)}), 504
@@ -308,11 +302,11 @@ def proxy_num2info():
 @app.route('/api/tg2num', methods=['GET'])
 def proxy_tg2num():
     api_key = request.args.get('key')
-    if not api_key: return jsonify({"success": False, "error": "Missing API Key"}), 401
-    
+    if not api_key:
+        return jsonify({"success": False, "error": "Missing API Key"}), 401
+
     is_valid, msg, key_details = is_key_valid(api_key, "tg2num")
-    
-    # Custom Expired Response
+
     if not is_valid and msg == "expired":
         return jsonify({
             "success": False,
@@ -323,17 +317,28 @@ def proxy_tg2num():
             "message": "DM to purchase paid API",
             "buy": YOUR_POWERED_BY_URL
         }), 403
-        
-    if not is_valid: return jsonify({"success": False, "error": msg}), 403
+
+    if not is_valid:
+        return jsonify({"success": False, "error": msg}), 403
 
     query = request.args.get('query')
-    if not query: return jsonify({"success": False, "error": "Missing 'query' parameter"}), 400
-    if not TARGET_TG2NUM: return jsonify({"success": False, "error": "Server config error."}), 500
+    if not query:
+        return jsonify({"success": False, "error": "Missing 'query' parameter"}), 400
+    if not TARGET_TG2NUM:
+        return jsonify({"success": False, "error": "Server config error."}), 500
+
+    # FIX: Support {query} or {number} placeholder OR fallback to appending
+    if "{query}" in TARGET_TG2NUM:
+        target_url = TARGET_TG2NUM.replace("{query}", query)
+    elif "{number}" in TARGET_TG2NUM:
+        target_url = TARGET_TG2NUM.replace("{number}", query)
+    else:
+        target_url = f"{TARGET_TG2NUM}{query}"
 
     try:
-        parsed = _fetch_with_fallback(f"{TARGET_TG2NUM}{query}")
-        
-        # Check if Data is Empty (No Data Found)
+        parsed = _fetch_with_fallback(target_url)
+
+        # Check "No Data Found"
         if not parsed or parsed.get("status") is False or parsed.get("success") is False or "error" in parsed:
             return jsonify({
                 "success": False,
@@ -342,7 +347,7 @@ def proxy_tg2num():
                 "powered_by": YOUR_POWERED_BY,
                 "message": "The requested data could not be found."
             }), 404
-            
+
         return jsonify(_brand_response(parsed, key_details))
     except Exception as e:
         return jsonify({"success": False, "error": "Upstream unreachable.", "debug": str(e)}), 504
