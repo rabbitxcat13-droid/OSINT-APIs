@@ -16,6 +16,7 @@ app = Flask(__name__)
 YOUR_OWNER          = "@z3shann"
 YOUR_POWERED_BY     = "⏤͟͟͞͞^᪲᪲Ꮓᴇᴇ፝֟ѕнαии ♡—"
 YOUR_POWERED_BY_URL = "https://t.me/zeshannn"
+YOUR_JOIN_TAG       = "@zeshannn"
 
 # ============================================================
 # ENV & ADMIN CONFIG
@@ -163,22 +164,73 @@ def admin_action():
         return jsonify({"success": False, "error": str(e)}), 500
 
 # ============================================================
-# HELPERS
+# UNIVERSAL BRANDING SCRUBBER
 # ============================================================
+TOP_LEVEL_JUNK = {
+    "key_info", "key", "api_key", "expires", "limit", "remaining",
+    "used", "response_ms", "status"
+}
+
+BRANDING_KEY_BLACKLIST = {
+    "dev", "developer", "developers", "credit", "credits", "author", "creator",
+    "made_by", "madeby", "coded_by", "owner", "powered_by", "powered_by_store",
+    "poweredby", "join", "channel", "tg_channel", "telegram_channel", "telegram",
+    "store", "shop", "buy", "contact", "support"
+}
+
+BRANDING_REPLACEMENTS = {
+    "@dimpiiix": YOUR_OWNER,
+    "dimpiiix": YOUR_OWNER.lstrip('@'),
+    "@dimpiii_osints": YOUR_JOIN_TAG,
+    "dimpiii_osints": YOUR_JOIN_TAG.lstrip('@'),
+    "@CodeX_143": YOUR_OWNER,
+    "CodeX_143": YOUR_OWNER.lstrip('@'),
+    "@Dwc_Avoid": YOUR_JOIN_TAG,
+    "Dwc_Avoid": YOUR_JOIN_TAG.lstrip('@'),
+    "t.me/dimpiiix": "t.me/zeshannn",
+    "t.me/dimpiii_osints": "t.me/zeshannn",
+}
+
+def _scrub_string(s: str) -> str:
+    for old, new in BRANDING_REPLACEMENTS.items():
+        s = s.replace(old, new)
+    return s
+
+def _clean_obj(obj):
+    if isinstance(obj, dict):
+        cleaned = {}
+        for k, v in obj.items():
+            k_low = str(k).strip().lower()
+            if k_low in BRANDING_KEY_BLACKLIST:
+                continue
+            cleaned[k] = _clean_obj(v)
+        return cleaned
+    elif isinstance(obj, list):
+        return [_clean_obj(item) for item in obj]
+    elif isinstance(obj, str):
+        return _scrub_string(obj)
+    return obj
+
 def _brand_response(data: dict, key_details: dict = None) -> dict:
     if not isinstance(data, dict):
         data = {}
+
+    # 1. Remove top-level metadata/junk from upstream
+    for junk_key in list(data.keys()):
+        if str(junk_key).strip().lower() in TOP_LEVEL_JUNK:
+            data.pop(junk_key, None)
+
+    # 2. Recursively scrub any upstream branding keys/values
+    data = _clean_obj(data)
+
+    # 3. Inject OUR universal branding
+    data["Dev"] = YOUR_OWNER
+    data["Join"] = YOUR_JOIN_TAG
     data["owner"] = YOUR_OWNER
     data["powered_by"] = YOUR_POWERED_BY
     data["powered_by_store"] = YOUR_POWERED_BY_URL
 
-    # Remove target API branding/junk
-    junk_keys = ("key_info", "key", "Key", "api_key", "expires", "limit",
-                 "remaining", "used", "credits", "credit", "developer",
-                 "response_ms", "status")
-    for junk_key in junk_keys:
-        data.pop(junk_key, None)
-
+    # 4. Add our key_info
     if key_details:
         data["key_info"] = key_details
 
@@ -186,6 +238,9 @@ def _brand_response(data: dict, key_details: dict = None) -> dict:
     data.setdefault("version", "69")
     return data
 
+# ============================================================
+# FETCH LOGIC
+# ============================================================
 def _fetch_with_fallback(target_url: str):
     error_log = []
     headers = {
@@ -193,7 +248,7 @@ def _fetch_with_fallback(target_url: str):
         "Accept": "application/json, text/plain, */*",
     }
 
-    # 1. Direct httpx (Fastest for Vercel APIs)
+    # 1. Direct httpx
     try:
         response = httpx.get(target_url, headers=headers, timeout=15, verify=False, follow_redirects=True)
         if response.status_code == 200:
@@ -206,7 +261,7 @@ def _fetch_with_fallback(target_url: str):
     except Exception as e:
         error_log.append(f"Direct httpx error: {str(e)}")
 
-    # 2. Cloudscraper (Basic call to avoid Session.__init__ error)
+    # 2. Cloudscraper basic
     try:
         scraper = cloudscraper.create_scraper()
         response = scraper.get(target_url, timeout=15, verify=False)
@@ -271,7 +326,6 @@ def proxy_num2info():
     if not TARGET_NUM2INFO:
         return jsonify({"success": False, "error": "Server config error."}), 500
 
-    # FIX: Support {number} placeholder OR fallback to appending at end
     if "{number}" in TARGET_NUM2INFO:
         target_url = TARGET_NUM2INFO.replace("{number}", num)
     else:
@@ -280,7 +334,7 @@ def proxy_num2info():
     try:
         parsed = _fetch_with_fallback(target_url)
 
-        # Check "No Data Found"
+        # No Data Found check
         if not parsed or parsed.get("status") is False or \
            (isinstance(parsed.get("phone"), list) and len(parsed.get("phone")) == 0) or \
            parsed.get("success") is False:
@@ -327,7 +381,6 @@ def proxy_tg2num():
     if not TARGET_TG2NUM:
         return jsonify({"success": False, "error": "Server config error."}), 500
 
-    # FIX: Support {query} or {number} placeholder OR fallback to appending
     if "{query}" in TARGET_TG2NUM:
         target_url = TARGET_TG2NUM.replace("{query}", query)
     elif "{number}" in TARGET_TG2NUM:
@@ -338,7 +391,7 @@ def proxy_tg2num():
     try:
         parsed = _fetch_with_fallback(target_url)
 
-        # Check "No Data Found"
+        # No Data Found check
         if not parsed or parsed.get("status") is False or parsed.get("success") is False or "error" in parsed:
             return jsonify({
                 "success": False,
