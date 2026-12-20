@@ -7,6 +7,8 @@ from datetime import datetime, timedelta
 from flask import Flask, request, jsonify, render_template
 import httpx
 import cloudscraper
+import time
+import threading
 
 app = Flask(__name__)
 
@@ -26,10 +28,19 @@ TARGET_TG2NUM   = os.environ.get("TARGET_TG2NUM")
 ADMIN_PASSWORD  = os.environ.get("ADMIN_PASSWORD", "admin123")
 
 # ============================================================
-# DATABASE SETUP (SQLite)
+# DATABASE SETUP (SQLite with WAL & busy_timeout)
 # ============================================================
+DB_LOCK = threading.Lock()
+
 def get_db_connection():
-    return sqlite3.connect('api_keys.db', check_same_thread=False)
+    # timeout=15.0: 15 seconds wait if database is locked
+    # isolation_level=None: autocommit mode, we handle transactions explicitly
+    conn = sqlite3.connect('api_keys.db', timeout=15.0, check_same_thread=False, isolation_level=None)
+    # WAL mode: allows concurrent reads and writes
+    conn.execute("PRAGMA journal_mode=WAL")
+    # busy_timeout: 15 seconds wait (in milliseconds)
+    conn.execute("PRAGMA busy_timeout=15000")
+    return conn
 
 def init_db():
     conn = get_db_connection()
@@ -71,6 +82,7 @@ def is_key_valid(key, requested_api):
         conn.close()
         return False, f"This key is not valid for {requested_api}", None
 
+    # Update usage count
     c.execute("UPDATE keys SET calls_used = calls_used + 1 WHERE key=?", (key,))
     conn.commit()
     c.execute("SELECT calls_used FROM keys WHERE key=?", (key,))
@@ -179,6 +191,7 @@ BRANDING_KEY_BLACKLIST = {
 }
 
 BRANDING_REPLACEMENTS = {
+    # Old APIs
     "@dimpiiix": YOUR_OWNER,
     "dimpiiix": YOUR_OWNER.lstrip('@'),
     "@dimpiii_osints": YOUR_JOIN_TAG,
@@ -187,8 +200,15 @@ BRANDING_REPLACEMENTS = {
     "CodeX_143": YOUR_OWNER.lstrip('@'),
     "@Dwc_Avoid": YOUR_JOIN_TAG,
     "Dwc_Avoid": YOUR_JOIN_TAG.lstrip('@'),
+    # New Base44 / Altaf API
+    "@CodeXdev": YOUR_OWNER,
+    "CodeXdev": YOUR_OWNER.lstrip('@'),
+    "altaf-api-maker": "osint-proxy",
+    "base44.app": "render.com",
+    # Telegram links
     "t.me/dimpiiix": "t.me/zeshannn",
     "t.me/dimpiii_osints": "t.me/zeshannn",
+    "t.me/CodeX_143": "t.me/zeshannn",
 }
 
 def _scrub_string(s: str) -> str:
@@ -337,7 +357,7 @@ def proxy_num2info():
         # No Data Found check
         if not parsed or parsed.get("status") is False or \
            (isinstance(parsed.get("phone"), list) and len(parsed.get("phone")) == 0) or \
-           parsed.get("success") is False:
+           parsed.get("success") is False or bool(parsed.get("error")):
             return jsonify({
                 "success": False,
                 "error": "No Data Found",
@@ -392,7 +412,7 @@ def proxy_tg2num():
         parsed = _fetch_with_fallback(target_url)
 
         # No Data Found check
-        if not parsed or parsed.get("status") is False or parsed.get("success") is False or "error" in parsed:
+        if not parsed or parsed.get("status") is False or parsed.get("success") is False or bool(parsed.get("error")):
             return jsonify({
                 "success": False,
                 "error": "No Data Found",
